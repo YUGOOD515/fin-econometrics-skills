@@ -11,7 +11,36 @@ Data come in as rectangular (n_units x T) arrays; NaN = missing. Everything is a
 units, computed in chunks so that wide (uncollapsed) instrument sets stay in memory.
 """
 import numpy as np
-from scipy import stats
+from scipy import linalg, stats
+
+
+def _invsym(A, tol=1e-9):
+    """Stata's symmetric generalized inverse: pivot on the largest remaining
+    diagonal, omit pivots small relative to their original diagonal, and zero
+    the corresponding rows/columns. Unlike a Moore-Penrose inverse, this selects
+    a subset of the original moments when their covariance is singular.
+    """
+    A = (A + A.T) / 2
+    original = np.diag(A).copy()
+    work = A.copy()
+    remaining = np.flatnonzero(original > 0)
+    keep = []
+    while len(remaining):
+        j = int(remaining[np.argmax(work[remaining, remaining])])
+        remaining = remaining[remaining != j]
+        pivot = work[j, j]
+        if pivot <= tol * original[j]:
+            continue
+        keep.append(j)
+        c = work[remaining, j]
+        work[np.ix_(remaining, remaining)] -= np.outer(c, c) / pivot
+    out = np.zeros_like(A)
+    if keep:
+        block = A[np.ix_(keep, keep)]
+        d = np.sqrt(np.diag(block))
+        inv = linalg.solve(block / np.outer(d, d), np.eye(len(keep)), assume_a="pos")
+        out[np.ix_(keep, keep)] = inv / np.outer(d, d)
+    return (out + out.T) / 2
 
 
 def _pinv(A):
@@ -83,10 +112,11 @@ def _fod(A, valid):
 
 class DPD:
     def __init__(self, y, X, xnames, specs, system=True, fod=False, constant=True, h=3, artests=2,
-                 chunk_cells=8_000_000):
+                 chunk_cells=8_000_000, official=False):
         """y: (n,T); X: (n,T,K) with NaN for missing; xnames: K names. constant: add _cons to the level
         equation (system GMM; also xtabond's level-equation constant when system=False and constant='level')."""
         self.n, self.T = y.shape
+        self.official = official
         self.system, self.fod, self.h, self.artests = system, fod, h, artests
         self.cons_level = bool(constant) and (system or constant == "level")
         n, T = self.n, self.T
@@ -118,7 +148,7 @@ class DPD:
         Y[:, :Rd] = np.where(vd, yd, 0); XX[:, :Rd, :K0] = np.where(vd[:, :, None], Xd, 0); VR[:, :Rd] = vd
         if R > Rd:
             vl = valid.copy()
-            if not self.system:  # xtabond-style constant: level rows only for obs that are in the diff sample
+            if not self.system and not official:  # xtabond2's auxiliary level sample
                 vl = valid & np.concatenate([np.zeros((n, 1), bool), vd], 1)
             Y[:, Rd:] = np.where(vl, y0, 0); XX[:, Rd:, :K0] = np.where(vl[:, :, None], X0, 0); VR[:, Rd:] = vl
             if self.cons_level:
@@ -138,6 +168,13 @@ class DPD:
             nz |= (np.abs(Z) > 0).any(axis=(0, 1))
         self.zkeep = np.where(nz)[0]
         self.L = len(self.zkeep)
+        if official:
+            # xtdpd judges moment dependence with invsym(Z'HZ), not with a
+            # separate, normalized Z'Z test. Early pruning changes two-step
+            # estimates when the moment covariance is singular.
+            self.z_collinear = []
+            self.zlabels = [self.zlabels_all[j] for j in self.zkeep]
+            return
         # drop linearly dependent instrument columns (in order), like xtabond2's reported instrument count
         ZZ = np.zeros((self.L, self.L))
         for ix in self._chunks():
@@ -313,18 +350,19 @@ class DPD:
 
     def fit(self, twostep=False, robust=False, small=False, keep=None, full=True):
         ZX, Zy, ZHZ = self.moments(keep)
+        inverse = _invsym if self.official else _pinv
         XZ = ZX.T
-        W1 = _pinv(ZHZ)
+        W1 = inverse(ZHZ)
         A1 = XZ @ W1 @ ZX
-        M1 = _pinv(A1)
+        M1 = inverse(A1)
         b1 = M1 @ XZ @ W1 @ Zy
         G1, E1 = self.scores(b1, keep)
         S1 = G1.T @ G1
         V1r = M1 @ XZ @ W1 @ S1 @ W1 @ ZX @ M1
         out = {"b1": b1, "M1": M1, "W1": W1, "V1r": V1r, "XZ": XZ, "ZX": ZX, "Zy": Zy, "ZHZ": ZHZ, "E1": E1, "G1": G1}
-        W2 = _pinv(S1)
+        W2 = inverse(S1)
         A2 = XZ @ W2 @ ZX
-        M2 = _pinv(A2)
+        M2 = inverse(A2)
         b2 = M2 @ XZ @ W2 @ Zy
         G2, E2 = self.scores(b2, keep)
         g2 = G2.sum(0)
@@ -413,8 +451,9 @@ class DPD:
 
 
 def run(y, X, xnames, specs, system=True, fod=False, twostep=False, robust=False, small=False, constant=True,
-        h=3, artests=2, diffsargan=True, ids=None):
-    m = DPD(y, X, xnames, specs, system=system, fod=fod, constant=constant, h=h, artests=artests)
+        h=3, artests=2, diffsargan=True, ids=None, official=False):
+    m = DPD(y, X, xnames, specs, system=system, fod=fod, constant=constant, h=h, artests=artests,
+            official=official)
     m._ylevel = np.where(m.valid, y, 0.0)
     m._Xlevel = np.where(m.valid[:, :, None], np.nan_to_num(X), 0.0)
     # collinear regressors (e.g. time dummies after differencing): drop, in order
@@ -464,7 +503,7 @@ def run(y, X, xnames, specs, system=True, fod=False, twostep=False, robust=False
         wald = float(b[sl] @ np.linalg.solve(V[np.ix_(sl, sl)], b[sl]))
     except np.linalg.LinAlgError:
         wald = float(b[sl] @ np.linalg.pinv(V[np.ix_(sl, sl)]) @ b[sl])
-    L = m.L
+    L = int(np.count_nonzero(np.diag(f["W1"]))) if official else m.L
     dfo = L - K
     out = {"coefs": coefs, "names": list(m.names), "vcov": V.tolist(), "N": N, "n_groups": G,
            "obs_per_group": {"min": int(per[per > 0].min()) if G else 0, "avg": float(per[per > 0].mean()) if G else 0,
@@ -472,7 +511,8 @@ def run(y, X, xnames, specs, system=True, fod=False, twostep=False, robust=False
            "n_instruments": L, "omitted_collinear": dropped, "small": small, "df_r": dfr,
            "wald": ({"F": wald / len(sl), "df": [len(sl), dfr], "p": float(stats.f.sf(wald / len(sl), len(sl), dfr))}
                     if small else {"chi2": wald, "df": len(sl), "p": float(stats.chi2.sf(wald, len(sl)))}),
-           "sargan": {"chi2": f["sargan"], "df": dfo, "p": float(stats.chi2.sf(f["sargan"], dfo)) if dfo > 0 else None,
+           "sargan": {"chi2": f["hansen"] if official and twostep else f["sargan"], "df": dfo,
+                      "p": float(stats.chi2.sf(f["hansen"] if official and twostep else f["sargan"], dfo)) if dfo > 0 else None,
                       "note": "not robust, but not weakened by many instruments"},
            "hansen": {"chi2": f["hansen"], "df": dfo, "p": float(stats.chi2.sf(f["hansen"], dfo)) if dfo > 0 else None,
                       "note": "robust, but weakened by many instruments"},
