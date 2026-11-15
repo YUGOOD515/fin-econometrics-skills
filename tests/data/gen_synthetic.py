@@ -71,9 +71,24 @@ def gls(rng):
     return pd.DataFrame(rows)
 
 
+def iv(rng):
+    n, G = 3000, 120
+    g = rng.integers(1, G + 1, n)
+    cg = rng.normal(size=G + 1)[g]          # cluster shock
+    z1, z2, z3 = rng.normal(size=(3, n))
+    w = rng.normal(size=n)
+    u = rng.normal(size=n) + 0.8 * cg
+    v1 = 0.6 * u + rng.normal(size=n)
+    v2 = 0.4 * u + rng.normal(size=n)
+    x1 = 0.25 * z1 + 0.15 * z2 + 0.3 * w + v1        # deliberately weak-ish first stage
+    x2 = 0.20 * z2 + 0.20 * z3 - 0.2 * w + v2
+    y = 1.0 + 0.5 * x1 - 0.7 * x2 + 0.4 * w + u * (1 + 0.5 * np.abs(z1))
+    return pd.DataFrame({"y": y, "x1": x1, "x2": x2, "w": w, "z1": z1, "z2": z2, "z3": z3, "g": g})
+
+
 def main():
     rng = np.random.default_rng(20261115)
-    for name, fn in (("ts", ts), ("sel", sel), ("gls", gls)):
+    for name, fn in (("ts", ts), ("sel", sel), ("gls", gls), ("iv", iv)):
         d = HERE / name
         d.mkdir(exist_ok=True)
         fn(rng).to_csv(d / f"{name}.csv", index=False, float_format="%.10g")

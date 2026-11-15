@@ -567,7 +567,9 @@ def c_did_multiplegt(S, ln, c, rest, line):
         raise ExtError(f"{c} syntax: {c} Y G T D, ...")
     yv, gv, tv, dv = [S.resolve_name(t) for t in toks[:4]]
     msk = S.mask(p["cond"], p["inrange"]).values
-    d = df.loc[msk, [yv, gv, tv, dv]].dropna()
+    clv = _get(opts, "cluster", 2)
+    cv = S.resolve_name(clv) if clv not in (None, True) else None
+    d = df.loc[msk, [yv, gv, tv, dv] + ([cv] if cv and cv not in (yv, gv, tv, dv) else [])].dropna()
     warn = []
     if _get(opts, "controls", 4) not in (None, True):
         warn.append("controls() not implemented: estimates are without covariates")
@@ -586,10 +588,8 @@ def c_did_multiplegt(S, ln, c, rest, line):
     Y[gid, tix] = cell.y.values; D[gid, tix] = cell.D.values; Nc[gid, tix] = cell.N.values
     if np.nanmax(np.abs(D - np.round(D))) > 0 and c == "did_multiplegt":
         warn.append("treatment varies within (group, period) cells: cell means used")
-    clv = _get(opts, "cluster", 2)
     clus = None
-    if clv not in (None, True):
-        cv = S.resolve_name(clv)
+    if cv:
         cmap = d.groupby(gv)[cv].first()
         clus = pd.factorize(cmap.reindex(gu).values)[0]
     dyn = c == "did_multiplegt_dyn" or _get(opts, "robust_dynamic", 8) is not None or \
