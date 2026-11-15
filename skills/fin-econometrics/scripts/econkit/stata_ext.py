@@ -257,9 +257,9 @@ def _abond_parse(S, p, E, opts, R, system):
     exog = S.design(toks[1:], E)
     lags = int(_get(opts, "lags", 3) or 1) if _get(opts, "lags", 3) not in (None, True) else 1
     mld = _get(opts, "maxldep", 4)
-    mld = int(mld) if mld not in (None, True) else None
+    mld = int(mld) if mld not in (None, True, ".") else None
     mlg = _get(opts, "maxlags", 4)
-    mlg = int(mlg) if mlg not in (None, True) else None
+    mlg = int(mlg) if mlg not in (None, True, ".") else None
     ylag = []
     for k in range(1, lags + 1):
         ylag += S.term_columns((f"L{k}." if k > 1 else "L.") + toks[0], E)
@@ -276,7 +276,9 @@ def _abond_parse(S, p, E, opts, R, system):
             parts = [x.strip() for x in str(ls).split(",")]
             a = int(parts[0]) if parts[0] not in (".", "") else 0
             b = None if len(parts) < 2 or parts[1] in (".", "") else int(parts[1])
-        if b is None:
+        if default_max is not None:
+            # Stata's global maxlags() overrides group-specific limits. For
+            # endogenous groups it is the upper lag, rather than a count.
             b = default_max
         return S.tokens(vars_), a, b
 
@@ -290,21 +292,23 @@ def _abond_parse(S, p, E, opts, R, system):
                 xnames += cols
                 base = cols[-1]
                 first = 1 if kind == "pre" else 2
+                last = None if b is None else (b if mlg is not None else first + b - 1)
                 specs.append(Spec("gmm", R.arr(E[base].values)[:, :, None], [base],
-                                  lag=(first, None if b is None else first + b - 1), eq="both" if system else "diff"))
-                lab_inst.append(f"L({first}/{'.' if b is None else first + b - 1}).{base}")
+                                  lag=(first, last), eq="both" if system else "diff"))
+                lab_inst.append(f"L({first}/{'.' if last is None else last}).{base}")
     xnames += [x for x in exog if x not in xnames]
     if exog:
         specs.append(Spec("iv", np.stack([R.arr(E[n].values) for n in exog], 2), exog, eq="diff"))
     extra = _get(opts, "inst", 4)
     if extra not in (None, True):
         nm = S.design(S.tokens(extra), E)
-        specs.append(Spec("iv", np.stack([R.arr(E[n].values) for n in nm], 2), nm, eq="diff"))
+        specs.append(Spec("iv", np.stack([R.arr(E[n].values) for n in nm], 2), nm, eq="diff", passthru=True))
     return y_name, xnames, specs, lab_inst
 
 
 def c_xtabond(S, ln, c, rest, line, system=False):
     from .stata import split_command
+    from . import dpd
     p = split_command(rest)
     opts = parse_opts_multi(p["optstr"])
     E = pd.DataFrame(index=S.need_df().index)
@@ -316,18 +320,30 @@ def c_xtabond(S, ln, c, rest, line, system=False):
     nocons = _get(opts, "noconstant", 5) is not None
     art = _get(opts, "artests", 2)
     artests = int(art) if art not in (None, True) else 2
-    if system:
-        constant, h = (not nocons), 3
-    else:
-        constant, h = ("level" if not nocons else False), 2
+    constant = (not nocons) if system else ("level" if not nocons else False)
     lab = ("xtdpdsys (Arellano-Bover/Blundell-Bond system GMM)" if system else "xtabond (Arellano-Bond difference GMM)") + \
         (", two-step" if twostep else ", one-step")
-    r = _dpd_finish(S, R, y_name, E, msk, xnames, specs, system, False, twostep, robust, False, constant, h, artests,
-                    False, lab)
-    r["extra_lines"].insert(1, "- GMM-type instruments: " + " ".join(lab_inst))
-    if not system and constant:
-        r["extra_lines"].append("- _cons is identified only by the level-equation moment (does not affect slopes); "
-                                "matches Stata to ~1e-4 in the two-step case")
+    y = R.arr(E[y_name].values, msk)
+    X = np.stack([R.arr(E[n].values, msk) for n in xnames], 2)
+    # Official xtdpd uses block-diagonal H1 (h(2)), including for system
+    # GMM, and invsym() for singular moment covariance matrices.
+    r = dpd.run(y, X, xnames, specs, system=system, twostep=twostep, robust=robust,
+                constant=constant, h=2, artests=artests, diffsargan=False, official=True)
+    r.update({"dep": y_name, "estimator": lab,
+              "vce": ("WC-robust (Windmeijer)" if twostep else "robust (cluster " + R.pid + ")") if robust else
+                     ("two-step, NOT robust" if twostep else "one-step, homoskedastic"),
+              "cluster": [R.pid] if robust else [], "n_clusters": [r["n_groups"]] if robust else []})
+    per = r["obs_per_group"]
+    sg = r["sargan"]
+    r["extra_lines"] = [f"{lab}: groups={r['n_groups']} (obs/group min {per['min']}, avg {per['avg']:.2f}, "
+                        f"max {per['max']}); instruments={r['n_instruments']}; Wald chi2({r['wald']['df']})="
+                        f"{r['wald']['chi2']:.2f}",
+                        "- GMM-type instruments: " + " ".join(lab_inst),
+                        "- Arellano-Bond test in first differences: " + "; ".join(
+                            f"AR({a['order']}) z={a['z']:.3f} p={_fmt_p(a['p'])}" for a in r["ar_tests"]),
+                        f"- Sargan chi2({sg['df']})={sg['chi2']:.3f} p={_fmt_p(sg['p'])}"]
+    for warning in r.get("dpd_warnings", []):
+        S.warnings.append(f"{lab}: {warning}")
     if not twostep and not robust:
         r["extra_lines"].append("- default vce(gmm): one-step homoskedastic SEs; use vce(robust) unless errors are iid")
     return r
