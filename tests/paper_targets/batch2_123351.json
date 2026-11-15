@@ -1,0 +1,440 @@
+{
+ "tolerance": {
+  "rel": 0.02
+ },
+ "estimates": "ek_123351/stata_estimates.json",
+ "targets": [
+  {
+   "label": "表1(1)",
+   "match": {
+    "id": 1
+   },
+   "N": 2764,
+   "coefs": {
+    "TechBranch_Number": {
+     "coef": "0.6909***",
+     "se": "0.1111"
+    }
+   },
+   "stats": {
+    "r2": "0.1688"
+   }
+  },
+  {
+   "label": "表1(2)",
+   "match": {
+    "id": 2
+   },
+   "N": 2762,
+   "coefs": {
+    "TechBranch_Number": {
+     "coef": "0.2821***",
+     "se": "0.0795"
+    }
+   },
+   "stats": {
+    "r2": "0.5369"
+   }
+  },
+  {
+   "label": "表1(3)",
+   "match": {
+    "id": 3
+   },
+   "N": 2762,
+   "coefs": {
+    "TechBranch_Number": {
+     "coef": "0.2916***",
+     "se": "0.0811"
+    }
+   },
+   "stats": {
+    "r2": "0.5389"
+   }
+  },
+  {
+   "label": "表2(1)",
+   "match": {
+    "id": 14
+   },
+   "N": 2762,
+   "coefs": {
+    "TechBranch_Number": {
+     "coef": -0.0037,
+     "se": "0.0325"
+    }
+   },
+   "stats": {
+    "r2": "0.1577"
+   }
+  },
+  {
+   "label": "表2(2)",
+   "match": {
+    "id": 15
+   },
+   "N": 2762,
+   "coefs": {
+    "TechBranch_Number": {
+     "coef": "0.2890***",
+     "se": "0.0905"
+    }
+   },
+   "stats": {
+    "r2": "0.4359"
+   }
+  },
+  {
+   "label": "表2(3)",
+   "match": {
+    "id": 16
+   },
+   "N": 2762,
+   "coefs": {
+    "TechBranch_Number": {
+     "coef": 0.0139,
+     "se": "0.0487"
+    }
+   },
+   "stats": {
+    "r2": "0.2465"
+   }
+  },
+  {
+   "label": "表2(4)",
+   "match": {
+    "id": 17
+   },
+   "N": 2762,
+   "coefs": {
+    "TechBranch_Number": {
+     "coef": "0.2786***",
+     "se": "0.0811"
+    }
+   },
+   "stats": {
+    "r2": "0.3633"
+   }
+  },
+  {
+   "label": "表2(5)",
+   "match": {
+    "id": 18
+   },
+   "N": 2762,
+   "coefs": {
+    "TechBranch_Number": {
+     "coef": "0.1221*",
+     "se": "0.0638"
+    }
+   },
+   "stats": {
+    "r2": "0.2477"
+   }
+  },
+  {
+   "label": "表2(6)",
+   "match": {
+    "id": 19
+   },
+   "N": 2762,
+   "coefs": {
+    "TechBranch_Number": {
+     "coef": "0.1574***",
+     "se": "0.0552"
+    }
+   },
+   "stats": {
+    "r2": "0.3415"
+   }
+  },
+  {
+   "label": "表3(1)",
+   "match": {
+    "id": 20
+   },
+   "N": 2762,
+   "coefs": {
+    "TechBranch_Number": {
+     "coef": 0.0788,
+     "se": "0.0537"
+    }
+   },
+   "stats": {
+    "r2": "0.3752"
+   }
+  },
+  {
+   "label": "表3(2)",
+   "match": {
+    "id": 21
+   },
+   "N": 2762,
+   "coefs": {
+    "TechBranch_Number": {
+     "coef": "0.1328**",
+     "se": "0.0535"
+    }
+   },
+   "stats": {
+    "r2": "0.2790"
+   }
+  },
+  {
+   "label": "表3(3)",
+   "match": {
+    "id": 22
+   },
+   "N": 2762,
+   "coefs": {
+    "TechBranch_Number": {
+     "coef": 0.0829,
+     "se": "0.0525"
+    }
+   },
+   "stats": {
+    "r2": "0.3688"
+   }
+  },
+  {
+   "label": "表3(4)",
+   "match": {
+    "id": 23
+   },
+   "N": 2762,
+   "coefs": {
+    "TechBranch_Number": {
+     "coef": "0.1984***",
+     "se": "0.0718"
+    }
+   },
+   "stats": {
+    "r2": "0.3781"
+   }
+  },
+  {
+   "label": "表3(5)",
+   "match": {
+    "id": 24
+   },
+   "N": 2762,
+   "coefs": {
+    "TechBranch_Number": {
+     "coef": -0.0285,
+     "se": "0.0217"
+    }
+   },
+   "stats": {
+    "r2": "0.1892"
+   }
+  },
+  {
+   "label": "表3(6)",
+   "match": {
+    "id": 25
+   },
+   "N": 2762,
+   "coefs": {
+    "TechBranch_Number": {
+     "coef": "0.3224***",
+     "se": "0.0814"
+    }
+   },
+   "stats": {
+    "r2": "0.5279"
+   }
+  },
+  {
+   "label": "表4(1)",
+   "match": {
+    "id": 26
+   },
+   "N": 8428,
+   "coefs": {
+    "TechBranch_Number": {
+     "coef": "0.0218***",
+     "se": "0.0056"
+    }
+   },
+   "stats": {
+    "r2": "0.0652"
+   }
+  },
+  {
+   "label": "表4(2)",
+   "match": {
+    "id": 27
+   },
+   "N": 8428,
+   "coefs": {
+    "TechBranch_Number": {
+     "coef": "0.0174***",
+     "se": "0.0056"
+    }
+   },
+   "stats": {
+    "r2": "0.0830"
+   }
+  },
+  {
+   "label": "表4(3)",
+   "match": {
+    "id": 28
+   },
+   "N": 8428,
+   "coefs": {
+    "TechBranch_Number": {
+     "coef": "1.3760***",
+     "se": "0.2261"
+    }
+   },
+   "stats": {
+    "r2": "0.1781"
+   }
+  },
+  {
+   "label": "表4(4)",
+   "match": {
+    "id": 29
+   },
+   "N": 8428,
+   "coefs": {
+    "TechBranch_Number": {
+     "coef": "0.5218***",
+     "se": "0.1706"
+    }
+   },
+   "stats": {
+    "r2": "0.4742"
+   }
+  },
+  {
+   "label": "表5(1)",
+   "match": {
+    "id": 30
+   },
+   "N": 8428,
+   "coefs": {
+    "TechBranch_Number": {
+     "coef": "0.1137***",
+     "se": "0.0160"
+    }
+   },
+   "stats": {
+    "r2": "0.1045"
+   }
+  },
+  {
+   "label": "表5(2)",
+   "match": {
+    "id": 31
+   },
+   "N": 8428,
+   "coefs": {
+    "TechBranch_Number": {
+     "coef": "0.0907***",
+     "se": "0.0156"
+    }
+   },
+   "stats": {
+    "r2": "0.1764"
+   }
+  },
+  {
+   "label": "表6(1)",
+   "match": {
+    "id": 32
+   },
+   "N": 4605,
+   "coefs": {
+    "Bank_TechBranch_Number": {
+     "coef": "0.0394***",
+     "se": "0.0142"
+    }
+   },
+   "stats": {
+    "r2": "0.6090"
+   }
+  },
+  {
+   "label": "表6(2)",
+   "match": {
+    "id": 33
+   },
+   "N": 4605,
+   "coefs": {
+    "Bank_TechBranch_Number": {
+     "coef": "0.0302**",
+     "se": "0.0139"
+    }
+   },
+   "stats": {
+    "r2": "0.6205"
+   }
+  },
+  {
+   "label": "表6(3)",
+   "match": {
+    "id": 34
+   },
+   "N": 1579,
+   "coefs": {
+    "Bank_TechBranch_Number": {
+     "coef": "0.0338*",
+     "se": "0.0186"
+    }
+   },
+   "stats": {
+    "r2": "0.6211"
+   }
+  },
+  {
+   "label": "表6(4)",
+   "match": {
+    "id": 35
+   },
+   "N": 3026,
+   "coefs": {
+    "Bank_TechBranch_Number": {
+     "coef": 0.0216,
+     "se": "0.0214"
+    }
+   },
+   "stats": {
+    "r2": "0.6230"
+   }
+  },
+  {
+   "label": "表7(1)",
+   "match": {
+    "id": 36
+   },
+   "N": 8428,
+   "coefs": {
+    "Multi_Dummy": {
+     "coef": "0.3117***",
+     "se": "0.0344"
+    }
+   },
+   "stats": {
+    "r2": "0.2967"
+   }
+  },
+  {
+   "label": "表7(2)",
+   "match": {
+    "id": 37
+   },
+   "N": 8428,
+   "coefs": {
+    "Multi_Number": {
+     "coef": "0.2387***",
+     "se": "0.0184"
+    }
+   },
+   "stats": {
+    "r2": "0.3134"
+   }
+  }
+ ]
+}

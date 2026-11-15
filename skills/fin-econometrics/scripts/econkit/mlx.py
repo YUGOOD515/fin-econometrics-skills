@@ -61,13 +61,43 @@ def newey(y, X, names, order, lags, groups=None):
             "vce": f"newey(lag {lags})", "df_r": N - K, "vcov": V.tolist(), "_b": b}
 
 
-def qreg(y, X, names, q=0.5, vce="iid"):
-    import statsmodels.api as sm
-    r = sm.QuantReg(y, X).fit(q=q, vcov="robust" if vce == "robust" else "iid", max_iter=5000)
+def _qreg_lp(y, X, q):
+    """Exact quantile-regression solution (linear program: min q*u+ + (1-q)*u-  s.t.  Xb + u+ - u- = y)."""
+    from scipy.optimize import linprog
+    from scipy.sparse import csr_matrix, hstack, identity
     N, K = X.shape
-    return {"estimator": "qreg", "quantile": q, "N": N, "coefs": _rows(names, r.params, r.bse, N - K), "names": names,
-            "vce": vce, "df_r": N - K, "vcov": np.asarray(r.cov_params()).tolist(), "_b": np.asarray(r.params),
-            "note": "coefficients match Stata qreg; SEs use statsmodels' kernel density estimate and may differ in the 2nd-3rd digit"}
+    c = np.r_[np.zeros(K), np.full(N, q), np.full(N, 1 - q)]
+    A = hstack([csr_matrix(X), identity(N, format="csr"), -identity(N, format="csr")], format="csr")
+    r = linprog(c, A_eq=A, b_eq=y, bounds=[(None, None)] * K + [(0, None)] * (2 * N), method="highs")
+    if r.status != 0:
+        raise RuntimeError(f"qreg linear program failed: {r.message}")
+    return r.x[:K]
+
+
+def qreg(y, X, names, q=0.5, vce="iid"):
+    """Stata qreg. Coefficients: exact LP optimum. Default vce(iid): Stata's 'fitted' sparsity estimate,
+    s = xbar'(b(q+h) - b(q-h)) / 2h with the Hall-Sheather bandwidth, V = q(1-q) s^2 (X'X)^-1
+    (verified on grilic.csv at q = .25 and .5). vce(robust) uses statsmodels' kernel sandwich."""
+    from scipy import stats as st
+    y, X = np.asarray(y, float), np.asarray(X, float)
+    N, K = X.shape
+    b = _qreg_lp(y, X, q)
+    note = ("median/quantile regression can have several optimal solutions; when it does, Stata may report a "
+            "different vertex with the same objective value")
+    if vce == "robust":
+        import statsmodels.api as sm
+        r = sm.QuantReg(y, X).fit(q=q, vcov="robust", max_iter=5000)
+        V = np.asarray(r.cov_params())
+        note += "; vce(robust) SEs use statsmodels' kernel sandwich and may differ from Stata in the 3rd digit"
+    else:
+        z = st.norm.ppf(0.975); x = st.norm.ppf(q)
+        h = N ** (-1 / 3) * z ** (2 / 3) * ((1.5 * st.norm.pdf(x) ** 2) / (2 * x ** 2 + 1)) ** (1 / 3)
+        bh, bl = _qreg_lp(y, X, min(q + h, 1 - 1e-6)), _qreg_lp(y, X, max(q - h, 1e-6))
+        s = float(X.mean(0) @ (bh - bl)) / (2 * h)
+        V = q * (1 - q) * s ** 2 * np.linalg.inv(X.T @ X)
+    se = np.sqrt(np.clip(np.diag(V), 0, None))
+    return {"estimator": "qreg", "quantile": q, "N": N, "coefs": _rows(names, b, se, N - K), "names": names,
+            "vce": vce, "df_r": N - K, "vcov": V.tolist(), "_b": b, "note": note}
 
 
 def tobit(y, X, names, ll=None, ul=None, vce="iid", cl=None):

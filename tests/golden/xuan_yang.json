@@ -1,0 +1,10 @@
+{
+ "case": "xuan_yang",
+ "do_file": "超时加班与劳动收入份额code.do",
+ "do_sha256": "b507620ec8a99b97be4f8e2f379fca26ce04d1a29fae0d174ef6b6bab8e3307b",
+ "stata": "StataMP-64.exe 19.5",
+ "generated": "2026-11-14",
+ "n_estimates": 0,
+ "failed_non_estimation_lines": [],
+ "estimates": []
+}

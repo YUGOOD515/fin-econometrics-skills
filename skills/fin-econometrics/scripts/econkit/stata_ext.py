@@ -22,7 +22,7 @@ def parse_opts_multi(s):
     """Like stata.parse_options but keeps repeated options: [(name, value_or_True), ...]."""
     out, i, s = [], 0, (s or "").strip()
     while i < len(s):
-        m = re.compile(r"\s*([A-Za-z_][\w]*)").match(s, i)
+        m = re.compile(r"\s*([^\W\d]\w*)").match(s, i)
         if not m:
             i += 1; continue
         name = m.group(1).lower(); i = m.end()

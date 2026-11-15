@@ -1,0 +1,380 @@
+{
+ "tolerance": {
+  "rel": 0.02
+ },
+ "estimates": "ek_123503/stata_estimates.json",
+ "targets": [
+  {
+   "label": "表1(1)",
+   "match": {
+    "id": 1
+   },
+   "N": 360,
+   "coefs": {
+    "Green_Bond": {
+     "coef": "2.149***",
+     "se": "0.498"
+    }
+   },
+   "stats": {
+    "adj_r2": "0.755"
+   }
+  },
+  {
+   "label": "表1(2)",
+   "match": {
+    "id": 2
+   },
+   "N": 1462,
+   "coefs": {
+    "Green_Bond": {
+     "coef": "-0.550***",
+     "se": "0.123"
+    }
+   },
+   "stats": {
+    "adj_r2": "0.321"
+   }
+  },
+  {
+   "label": "表1(3)",
+   "match": {
+    "id": 3
+   },
+   "N": 1462,
+   "coefs": {
+    "Green_Bond": {
+     "coef": "-2.997*",
+     "se": "1.720"
+    }
+   },
+   "stats": {
+    "adj_r2": "0.474"
+   }
+  },
+  {
+   "label": "表1(4)",
+   "match": {
+    "id": 4
+   },
+   "N": 180,
+   "coefs": {
+    "Green_Bond": {
+     "coef": "1.942***",
+     "se": "0.629"
+    }
+   },
+   "stats": {
+    "adj_r2": "0.799"
+   }
+  },
+  {
+   "label": "表1(5)",
+   "match": {
+    "id": 5
+   },
+   "N": 454,
+   "coefs": {
+    "Green_Bond": {
+     "coef": "-0.551***",
+     "se": "0.180"
+    }
+   },
+   "stats": {
+    "adj_r2": "0.216"
+   }
+  },
+  {
+   "label": "表1(6)",
+   "match": {
+    "id": 6
+   },
+   "N": 454,
+   "coefs": {
+    "Green_Bond": {
+     "coef": "-2.606*",
+     "se": "1.448"
+    }
+   },
+   "stats": {
+    "adj_r2": "0.294"
+   }
+  },
+  {
+   "label": "表2续[隐性](1)",
+   "match": {
+    "id": 7
+   },
+   "N": 116,
+   "coefs": {
+    "Green_Bond": {
+     "coef": "1.923**",
+     "se": "0.931"
+    }
+   },
+   "stats": {
+    "adj_r2": "0.804"
+   }
+  },
+  {
+   "label": "表2续[隐性](2)",
+   "match": {
+    "id": 8
+   },
+   "N": 347,
+   "coefs": {
+    "Green_Bond": {
+     "coef": "-1.689***",
+     "se": "0.158"
+    }
+   },
+   "stats": {
+    "adj_r2": "0.457"
+   }
+  },
+  {
+   "label": "表2续[隐性](3)",
+   "match": {
+    "id": 9
+   },
+   "N": 347,
+   "coefs": {
+    "Green_Bond": {
+     "coef": "-1.891**",
+     "se": "0.830"
+    }
+   },
+   "stats": {
+    "adj_r2": "0.540"
+   }
+  },
+  {
+   "label": "表2续[隐性](4)",
+   "match": {
+    "id": 10
+   },
+   "N": 141,
+   "coefs": {
+    "Green_Bond": {
+     "coef": "2.722**",
+     "se": "1.106"
+    }
+   },
+   "stats": {
+    "adj_r2": "0.735"
+   }
+  },
+  {
+   "label": "表2续[隐性](5)",
+   "match": {
+    "id": 11
+   },
+   "N": 351,
+   "coefs": {
+    "Green_Bond": {
+     "coef": "-0.743***",
+     "se": "0.247"
+    }
+   },
+   "stats": {
+    "adj_r2": "0.457"
+   }
+  },
+  {
+   "label": "表2续[隐性](6)",
+   "match": {
+    "id": 12
+   },
+   "N": 351,
+   "coefs": {
+    "Green_Bond": {
+     "coef": "-1.538**",
+     "se": "0.637"
+    }
+   },
+   "stats": {
+    "adj_r2": "0.393"
+   }
+  },
+  {
+   "label": "表4(1)",
+   "match": {
+    "id": 13
+   },
+   "N": 360,
+   "coefs": {
+    "GB_BankSize": {
+     "coef": "3.888***",
+     "se": "1.074"
+    },
+    "Green_Bond": {
+     "coef": -0.362,
+     "se": "0.892"
+    }
+   },
+   "stats": {
+    "adj_r2": "0.771"
+   }
+  },
+  {
+   "label": "表4(2)",
+   "match": {
+    "id": 14
+   },
+   "N": 698,
+   "coefs": {
+    "GB_BankSize": {
+     "coef": "-2.138***",
+     "se": "0.309"
+    },
+    "Green_Bond": {
+     "coef": 0.03,
+     "se": "0.222"
+    }
+   },
+   "stats": {
+    "adj_r2": "0.431"
+   }
+  },
+  {
+   "label": "表4(3)",
+   "match": {
+    "id": 15
+   },
+   "N": 698,
+   "coefs": {
+    "GB_BankSize": {
+     "coef": "-4.034***",
+     "se": "1.042"
+    },
+    "Green_Bond": {
+     "coef": "2.778*",
+     "se": "1.669"
+    }
+   },
+   "stats": {
+    "adj_r2": "0.328"
+   }
+  },
+  {
+   "label": "表4(4)",
+   "match": {
+    "id": 16
+   },
+   "N": 360,
+   "coefs": {
+    "GB_GreenPolicy": {
+     "coef": "5.591***",
+     "se": "1.047"
+    },
+    "Green_Bond": {
+     "coef": -0.802,
+     "se": "0.859"
+    }
+   },
+   "stats": {
+    "adj_r2": "0.774"
+   }
+  },
+  {
+   "label": "表4(5)",
+   "match": {
+    "id": 17
+   },
+   "N": 698,
+   "coefs": {
+    "GB_GreenPolicy": {
+     "coef": "-2.212***",
+     "se": "0.279"
+    },
+    "Green_Bond": {
+     "coef": 0.088,
+     "se": "0.227"
+    }
+   },
+   "stats": {
+    "adj_r2": "0.432"
+   }
+  },
+  {
+   "label": "表4(6)",
+   "match": {
+    "id": 18
+   },
+   "N": 698,
+   "coefs": {
+    "GB_GreenPolicy": {
+     "coef": "-6.964**",
+     "se": "2.731"
+    },
+    "Green_Bond": {
+     "coef": 3.623,
+     "se": "2.382"
+    }
+   },
+   "stats": {
+    "adj_r2": "0.320"
+   }
+  },
+  {
+   "label": "表4(7)",
+   "match": {
+    "id": 19
+   },
+   "N": 257,
+   "coefs": {
+    "GBxIssuanceShare": {
+     "coef": "3.108***",
+     "se": "0.947"
+    },
+    "Green_Bond": {
+     "coef": "-2.718**",
+     "se": "1.347"
+    }
+   },
+   "stats": {
+    "adj_r2": "0.777"
+   }
+  },
+  {
+   "label": "表4(8)",
+   "match": {
+    "id": 20
+   },
+   "N": 698,
+   "coefs": {
+    "GBxIssuanceShare": {
+     "coef": "-1.332***",
+     "se": "0.187"
+    },
+    "Green_Bond": {
+     "coef": 0.322,
+     "se": "0.273"
+    }
+   },
+   "stats": {
+    "adj_r2": "0.408"
+   }
+  },
+  {
+   "label": "表4(9)",
+   "match": {
+    "id": 21
+   },
+   "N": 698,
+   "coefs": {
+    "GBxIssuanceShare": {
+     "coef": "-6.331*",
+     "se": "3.353"
+    },
+    "Green_Bond": {
+     "coef": "9.128*",
+     "se": "5.301"
+    }
+   },
+   "stats": {
+    "adj_r2": "0.346"
+   }
+  }
+ ]
+}

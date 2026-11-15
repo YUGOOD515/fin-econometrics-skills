@@ -60,13 +60,68 @@ def singleton_mask(fe_codes, fw=None):
     return keep
 
 
-def demean(M, fe_codes, w=None, tol=1e-10, maxiter=100000):
+def _demean_slopes(M, fe_codes, slopes, w, tol=1e-12, maxiter=20000):
+    """Alternating projections with categorical FEs and heterogeneous slopes (reghdfe i.g#c.x / g##c.x).
+    slopes: list of (codes, x, with_intercept)."""
+    out = M.copy()
+    codes = [_recode(c) for c in fe_codes]
+    sl = [(_recode(c), np.asarray(x, float), wi) for c, x, wi in slopes]
+    scale = np.maximum(np.abs(M).max(axis=0), 1e-300)
+    for _ in range(maxiter):
+        prev = out.copy()
+        for c in codes:
+            sw = np.bincount(c, weights=w)
+            for j in range(out.shape[1]):
+                out[:, j] -= (np.bincount(c, weights=w * out[:, j]) / sw)[c]
+        for c, x, wi in sl:
+            if wi:  # group-wise regression on [1, x]
+                sw = np.bincount(c, weights=w); sx = np.bincount(c, weights=w * x)
+                sxx = np.bincount(c, weights=w * x * x)
+                det = sw * sxx - sx ** 2
+                det = np.where(np.abs(det) < 1e-300, np.inf, det)
+                for j in range(out.shape[1]):
+                    v = out[:, j]
+                    sv = np.bincount(c, weights=w * v); sxv = np.bincount(c, weights=w * x * v)
+                    a = (sxx * sv - sx * sxv) / det; b = (sw * sxv - sx * sv) / det
+                    out[:, j] = v - a[c] - b[c] * x
+            else:  # slope only: v -= x * sum_g(w x v) / sum_g(w x^2)
+                sxx = np.bincount(c, weights=w * x * x)
+                sxx = np.where(sxx == 0, np.inf, sxx)
+                for j in range(out.shape[1]):
+                    out[:, j] -= x * (np.bincount(c, weights=w * x * out[:, j]) / sxx)[c]
+        if np.max(np.abs(out - prev).max(axis=0) / scale) < tol:
+            break
+    return out
+
+
+def demean(M, fe_codes, w=None, tol=1e-10, maxiter=100000, slopes=None):
     M = np.ascontiguousarray(np.asarray(M, dtype=np.float64))
     if M.ndim == 1:
         M = M[:, None]
-    if not fe_codes:
+    if not fe_codes and not slopes:
         return M
     w = np.ones(M.shape[0]) if w is None else np.asarray(w, dtype=np.float64)
+    if slopes:
+        # exact Frisch-Waugh when the explicit slope columns fit in memory: demean [M, S] by the categorical FEs,
+        # then partial the demeaned S out of M by (weighted) least squares; otherwise alternating projections
+        cols = []
+        for c, x, wi in slopes:
+            cc = _recode(c); G = cc.max() + 1
+            cols.append(("s", cc, np.asarray(x, float), G))
+            if wi:
+                cols.append(("i", cc, None, G))
+        k = sum(G for *_, G in cols)
+        if M.shape[0] * k <= 3e7:
+            S = np.zeros((M.shape[0], k)); j = 0
+            for kind, cc, x, G in cols:
+                S[np.arange(M.shape[0]), j + cc] = x if kind == "s" else 1.0
+                j += G
+            both = demean(np.column_stack([M, S]), fe_codes, w, tol, maxiter) if fe_codes else np.column_stack([M, S])
+            Md, Sd = both[:, :M.shape[1]], both[:, M.shape[1]:]
+            sw = np.sqrt(w)[:, None]
+            coef = np.linalg.lstsq(Sd * sw, Md * sw, rcond=None)[0]
+            return Md - Sd @ coef
+        return _demean_slopes(M, fe_codes, slopes, w)
     if _pf_demean is not None:
         fl = np.ascontiguousarray(np.column_stack([_recode(c) for c in fe_codes]).astype(np.uint64))
         out, ok = _pf_demean(M, fl, w, tol, maxiter)
@@ -94,30 +149,32 @@ def fe_dof(fe_codes, fe_names, cluster_codes=None):
     """reghdfe-style absorbed dof. FE nested within a cluster variable contribute 0; among the
     remaining FE the first is fully counted, the second loses its connected components with the
     first, later ones lose 1 (conservative, as reghdfe). Returns (rows, df_a_vcov, df_a_full, df_a_iv)."""
+    levels = [len(np.unique(c)) for c in fe_codes]
+
     def _table(nested_flags):
-        rows, tot, first = [], 0, None
-        for j, (c, name) in enumerate(zip(fe_codes, fe_names)):
-            L = len(np.unique(c))
-            if nested_flags[j]:
-                red = L
-            elif any((not nested_flags[i]) and nested_in(fe_codes[i], c) for i in range(j)):
-                red = L  # an earlier absorbed FE is finer than (or equal to) this one: fully redundant
-            elif any((not nested_flags[i]) and nested_in(c, fe_codes[i]) for i in range(j)):
-                # this FE is finer than an earlier one (e.g. id#industry after id): earlier dummies are spanned
-                red = max(len(np.unique(fe_codes[i])) for i in range(j)
-                          if (not nested_flags[i]) and nested_in(c, fe_codes[i]))
-            elif first is None:
-                red, first = 0, j
-            elif first is not None and all(nested_flags[i] or i == first for i in range(j)):
-                a, b = _recode(fe_codes[first]), _recode(c)
+        # reghdfe orders the absorbed FEs by number of levels (largest first); the redundancy of the first pair is
+        # exact (bipartite connected components), every later FE loses only 1 level (conservative), and FEs nested
+        # within a cluster variable contribute nothing. Calibrated on Stata: absorb(year id id#ind2) and
+        # 谭诗羽等(2026)《中国工业经济》 absorb(comnme startyear City#startyear) (exact rank + 8 = Stata's df_a).
+        free = sorted((j for j in range(len(fe_codes)) if not nested_flags[j]), key=lambda j: -levels[j])
+        red = {}
+        for k, j in enumerate(free):
+            if k == 0:
+                red[j] = 0
+            elif k == 1:
+                a, b = _recode(fe_codes[free[0]]), _recode(fe_codes[j])
                 na, nb = a.max() + 1, b.max() + 1
                 g = coo_matrix((np.ones(len(a)), (a, b + na)), shape=(na + nb, na + nb))
-                red = connected_components(g, directed=False)[0]
+                red[j] = connected_components(g, directed=False)[0]
             else:
-                red = 1
-            rows.append({"fe": name, "categories": L, "redundant": int(red), "coefs": int(L - red),
+                red[j] = 1
+        rows, tot = [], 0
+        for j, name in enumerate(fe_names):
+            L = levels[j]
+            r = L if nested_flags[j] else red[j]
+            rows.append({"fe": name, "categories": L, "redundant": int(r), "coefs": int(L - r),
                          "nested_in_cluster": bool(nested_flags[j])})
-            tot += L - red
+            tot += L - r
         return rows, tot
     nested = [any(nested_in(c, cl) for cl in (cluster_codes or [])) for c in fe_codes]
     rows, df_a = _table(nested)
@@ -207,6 +264,15 @@ CONVENTIONS = {
 }
 
 
+def _gmm_S(Z, e, vce, cl_codes):
+    """Covariance of the moment conditions Z'e (unnormalised) for the GMM weight matrix."""
+    if vce == "iid":
+        return (e @ e / len(e)) * (Z.T @ Z)
+    if vce == "cluster":
+        return cgm_meat(Z * e[:, None], cl_codes)
+    return (Z * e[:, None]).T @ (Z * e[:, None])
+
+
 def _inv(A):
     try:
         return np.linalg.inv(A)
@@ -249,7 +315,7 @@ def _drop_collinear(X, names, tol=1e-9):
 
 def estimate(df, y, exog, endog=None, instruments=None, fe=None, vce="iid", cluster=None,
              weights=None, wtype="aweight", convention="reghdfe", drop_singletons=True,
-             constant=True, small=None, estimator="2sls", fe_names=None, label=None):
+             constant=True, small=None, estimator="2sls", fe_names=None, label=None, slopes=None):
     """General linear (IV) estimator with absorbed FE.
 
     df: DataFrame already containing all needed (generated) columns.
@@ -268,7 +334,9 @@ def estimate(df, y, exog, endog=None, instruments=None, fe=None, vce="iid", clus
     small = conv["small"] if small is None else small
     is_iv = bool(endog)
 
+    slopes = [(list(g), x, bool(wi)) for g, x, wi in (slopes or [])]  # (group cols, slope var, with intercept)
     need = [y] + exog + endog + instruments + sum(fe, []) + sum(cluster, []) + ([weights] if weights else [])
+    need += sum((g + [x] for g, x, _ in slopes), [])
     need = list(dict.fromkeys(need))
     d = df[need].copy()
     for c in [y] + exog + endog + instruments + ([weights] if weights else []):
@@ -304,9 +372,10 @@ def estimate(df, y, exog, endog=None, instruments=None, fe=None, vce="iid", clus
     Xex = d[exog].values.astype(float) if exog else np.zeros((N, 0))
     Xen = d[endog].values.astype(float) if endog else np.zeros((N, 0))
     Zx = d[instruments].values.astype(float) if instruments else np.zeros((N, 0))
-    has_fe = bool(fe_codes)
+    slope_specs = [(group_codes(d, g), d[x].values.astype(float), wi) for g, x, wi in slopes]
+    has_fe = bool(fe_codes) or bool(slope_specs)
     if has_fe:
-        allm = demean(np.column_stack([yv, Xex, Xen, Zx]), fe_codes, w)
+        allm = demean(np.column_stack([yv, Xex, Xen, Zx]), fe_codes, w, slopes=slope_specs)
         yt = allm[:, 0]
         Xex_t = allm[:, 1:1 + Xex.shape[1]]
         Xen_t = allm[:, 1 + Xex.shape[1]:1 + Xex.shape[1] + Xen.shape[1]]
@@ -381,6 +450,12 @@ def estimate(df, y, exog, endog=None, instruments=None, fe=None, vce="iid", clus
             bread = _inv(PzX.T @ X)
             b = bread @ (PzX.T @ yt_w)
             Xs = PzX
+            if estimator == "gmm":
+                # two-step efficient GMM: weight matrix from first-step (2SLS) residuals, same vce type
+                Wg = _inv(_gmm_S(Z, yt_w - X @ b, vce, cl_codes))
+                XZ = X.T @ Z
+                gmm_A = _inv(XZ @ Wg @ XZ.T)
+                b = gmm_A @ (XZ @ Wg @ (Z.T @ yt_w))
     else:
         bread = _inv(X.T @ X)
         b = bread @ (X.T @ yt_w)
@@ -393,7 +468,13 @@ def estimate(df, y, exog, endog=None, instruments=None, fe=None, vce="iid", clus
     # ---- absorbed dof
     fe_names = fe_names or ["#".join(f) for f in fe]
     if has_fe:
-        dof_rows, df_a_nested, df_a_full, df_a_iv = fe_dof(fe_codes, fe_names, cl_codes if vce == "cluster" else None)
+        dof_rows, df_a_nested, df_a_full, df_a_iv = (
+            fe_dof(fe_codes, fe_names, cl_codes if vce == "cluster" else None) if fe_codes else ([], 0, 0, 0))
+        for (g, x, wi), (c, _, _) in zip(slopes, slope_specs):  # each group's slope (and intercept) is a coefficient
+            L = len(np.unique(c)); k = L * (2 if wi else 1)
+            dof_rows.append({"fe": "#".join(g) + ("##c." if wi else "#c.") + x, "categories": L, "redundant": 0,
+                             "coefs": k, "nested_in_cluster": False})
+            df_a_nested += k; df_a_full += k; df_a_iv += k
     else:
         dof_rows, df_a_nested, df_a_full = [], (1 if constant else 0), (1 if constant else 0)
         df_a_iv = 0
@@ -412,7 +493,21 @@ def estimate(df, y, exog, endog=None, instruments=None, fe=None, vce="iid", clus
 
     # ---- vcov
     G_list = None
-    if vce == "iid":
+    if vce in ("hc2", "hc3") and (is_iv or has_fe):
+        vce = "robust"
+    if is_iv and estimator == "gmm":
+        if convention == "ivregress" and vce != "iid":
+            # ivregress gmm: sandwich with the weight matrix from step 1 and the score covariance re-estimated
+            # from the final GMM residuals (verified on AJR 2001: b and se exact)
+            S2 = _gmm_S(Z, e, vce, cl_codes)
+            V = gmm_A @ XZ @ Wg @ S2 @ Wg @ XZ.T @ gmm_A
+        else:  # ivreg2 gmm2s: efficient-GMM covariance (X'Z W Z'X)^-1
+            V = gmm_A
+        if vce == "cluster":
+            G_list = [len(np.unique(c)) for c in cl_codes]
+            G = min(G_list)
+            V = V * G / (G - 1)
+    elif vce == "iid":
         s2 = rss / (df_r if (small or convention == "xtivreg") else Nd)  # xtivreg fe: dof-corrected sigma, z stats
         if is_iv and estimator == "liml":
             V = s2 * bread
@@ -420,7 +515,12 @@ def estimate(df, y, exog, endog=None, instruments=None, fe=None, vce="iid", clus
             V = s2 * bread
     else:
         S = Xs * e[:, None]
-        if vce == "robust":
+        if vce in ("hc2", "hc3"):
+            # Stata regress vce(hc2/hc3): leverage-adjusted scores, no further small-sample scaling
+            h = np.einsum("ij,jk,ik->i", X, bread, X)
+            S = S / ((1 - h) ** (0.5 if vce == "hc2" else 1.0))[:, None]
+            V, _ = sandwich(bread, S, "robust", scale_fn=lambda G: 1.0)
+        elif vce == "robust":
             sc = (Nd / df_r) if small else 1.0
             V, _ = sandwich(bread, S, "robust", scale_fn=lambda G: sc)
         else:

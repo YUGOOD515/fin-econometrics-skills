@@ -3,3 +3,7 @@ __pycache__/
 ek_out/
 analysis/
 .DS_Store
+
+.venv/
+.pytest_cache/
+tests/_work/

@@ -132,7 +132,7 @@ def find_top(s, pattern):
 def parse_options(s):
     opts, i, s = {}, 0, s.strip()
     while i < len(s):
-        m = re.compile(r"\s*([A-Za-z_][\w]*)").match(s, i)
+        m = re.compile(r"\s*([^\W\d]\w*)").match(s, i)
         if not m:
             i += 1; continue
         name = m.group(1).lower(); i = m.end()
@@ -220,6 +220,7 @@ class Session:
         self.eststo_n = 0
         self.stop = False
         self.descriptives = []
+        self.default_type = "float"  # Stata `set type`
 
     # ------------------------------------------------------------------ logging
     def log(self, ln, cmd, kind, msg=None, **kw):
@@ -277,18 +278,21 @@ class Session:
             df = pd.read_excel(p)
         else:
             df = pd.read_csv(p)
+        floats = {c for c in df.columns if str(df[c].dtype) == "float32"}
         for c in df.columns:
             if str(df[c].dtype).startswith(("int", "uint", "Int", "float32", "bool")):
                 df[c] = df[c].astype(float)
             elif _isstr(df[c]):
                 df[c] = df[c].fillna("").astype(str)
-        return df.reset_index(drop=True)
+        df = df.reset_index(drop=True)
+        df.attrs["ek_float"] = floats  # Stata storage type float: replace must round to single precision
+        return df
 
     # ------------------------------------------------------------------ macros
     def expand(self, s):
         for _ in range(20):
             new = re.sub(r"`([^`']*)'", lambda m: self._local(m.group(1)), s)
-            new = re.sub(r"\$\{([A-Za-z_]\w*)\}|\$([A-Za-z_]\w*)", lambda m: self.globals.get(m.group(1) or m.group(2), ""), new)
+            new = re.sub(r"\$\{([^\W\d]\w*)\}|\$([^\W\d]\w*)", lambda m: self.globals.get(m.group(1) or m.group(2), ""), new)
             if new == s:
                 break
             s = new
@@ -307,9 +311,14 @@ class Session:
                 w = m.group(2).split(); k = int(m.group(1))
                 return w[k - 1] if k <= len(w) else ""
             return ""
+        if re.fullmatch(r"[re]\(\w+\)", name) and name in self.scalars:  # `r(max)' after summarize etc.
+            v = self.scalars[name]
+            return str(int(v)) if isinstance(v, float) and v.is_integer() else str(v)
         return self.locals.get(name, "")
 
     def scalar_eval(self, expr):
+        expr = re.sub(r"\b(r\(\w+\))", lambda m: repr(float(self.scalars[m.group(1)])) if m.group(1) in self.scalars
+                      else m.group(1), expr)  # stored r() results (summarize, ...)
         expr = self.sub_results(expr)
         d1 = pd.DataFrame(index=[0])
         def res(n):
@@ -611,8 +620,13 @@ class Session:
         i = 0
         while i < len(lines) and not self.stop:
             ln, line = lines[i]
-            head = self.expand(line)
-            m = re.match(r"^(foreach|forvalues|forval|while)\b(.*)\{\s*$", head.strip())
+            try:
+                head = self.expand(line)
+            except Exception as ex:  # a bad macro must fail this line only, not the whole run
+                self.log(ln, line, "error", f"macro expansion failed: {type(ex).__name__}: {str(ex)[:200]}")
+                i += 1
+                continue
+            m = re.match(r"^(foreach|forvalues|forvalue|forvalu|forval|forva|forv|while)\b(.*)\{\s*$", head.strip())
             if m:
                 depth, j, body = 1, i + 1, []
                 while j < len(lines):
@@ -625,7 +639,10 @@ class Session:
                     elif opens:
                         depth += 1
                     body.append(lines[j]); j += 1
-                self.loop(ln, m.group(1), m.group(2).strip(), body)
+                try:
+                    self.loop(ln, m.group(1), m.group(2).strip(), body)
+                except Exception as ex:  # a broken loop header fails this loop only
+                    self.log(ln, head, "error", f"loop failed: {type(ex).__name__}: {str(ex)[:200]}")
                 i = j + 1
                 continue
             m = re.match(r"^if\s+(.*)\{\s*$", head.strip())
@@ -682,7 +699,7 @@ class Session:
                 items = (self.locals if lt == "local" else self.globals).get(rest.strip(), "").split()
             else:
                 items = rest.split()
-        elif kind in ("forvalues", "forval"):
+        elif kind.startswith("forv"):  # forvalues and its abbreviations (forv, forva, forval ...)
             m = re.match(r"(\w+)\s*=\s*(.*)$", spec)
             var = m.group(1); items = self.numlist(m.group(2))
         else:
@@ -740,7 +757,7 @@ class Session:
                 line = re.split(r",", m.group(1))[0] + (", " + " ".join(f"{k}({v})" if v is not True else k for k, v in keep.items()) if keep else "")
                 continue
             break
-        m = re.match(r"^([A-Za-z_]\w*)\s*(.*)$", line)
+        m = re.match(r"^([^\W\d]\w*)\s*(.*)$", line)
         if not m:
             self.log(ln, raw, "warning", "unparsed line"); return
         cmd, rest = m.group(1), m.group(2)
@@ -757,6 +774,11 @@ class Session:
         c = cmd.lower()
         if c in ("exit",):
             self.stop = True; return
+        if c == "set":
+            m = re.match(r"^type\s+(float|double)\b", rest.strip())
+            if m:
+                self.default_type = m.group(1)
+            return
         if c in ("global",):
             m = re.match(r"^(\w+)\s*(.*)$", rest)
             name, val = m.group(1), m.group(2).strip()
@@ -813,6 +835,10 @@ class Session:
         if c in ("xtset", "tsset"):
             toks = split_command(rest)["body"].split()
             opts = split_command(rest)["opts"]
+            if getopt(opts, "clear") is not None or not toks:
+                if getopt(opts, "clear") is not None:
+                    self.panel = None
+                return  # `xtset, clear` drops the panel declaration; bare `xtset` only displays it
             if c == "xtset":
                 self.panel = (self.resolve_name(toks[0]), self.resolve_name(toks[1]) if len(toks) > 1 else None)
             else:
@@ -829,9 +855,15 @@ class Session:
         if c in ("drop", "keep"):
             return self.c_dropkeep(ln, c, rest, line, by)
         if c in ("rename", "ren"):
-            p = split_command(rest)["body"].split()
-            if p and p[0].startswith("(") :
-                raise StataError("group rename not supported")
+            body = split_command(rest)["body"].strip()
+            g = re.match(r"^\(([^)]*)\)\s*\(([^)]*)\)$", body)
+            if g:  # group rename: rename (a b c) (x y z)
+                old = self.expand_varlist(g.group(1).split())
+                new = g.group(2).split()
+                if len(old) != len(new):
+                    raise StataError(f"rename: {len(old)} old names but {len(new)} new names")
+                self.df = self.df.rename(columns=dict(zip(old, new))); return
+            p = body.split()
             self.df = self.df.rename(columns={self.resolve_name(p[0]): p[1]}); return
         if c in ("sort", "gsort"):
             return self.c_sort(rest, c)
@@ -855,6 +887,8 @@ class Session:
             return
         if c in ("tab", "tabulate", "ta", "tab1"):
             return self.c_tab(ln, rest, line)
+        if c == "center":
+            return self.c_center(ln, rest, line)
         if c in ("winsor2", "winsor", "winsorizej"):
             return self.c_winsor(ln, rest, line)
         if c in ("encode",):
@@ -1007,6 +1041,12 @@ class Session:
         if p["cond"]:
             self.df = self.df[self.mask(p["cond"])].reset_index(drop=True)
         self.panel = self.saved_panels.get(key) if kind == "mem" else None  # xtset is stored with saved data
+        if kind != "mem" and key and str(key).lower().endswith(".dta"):
+            pv, tv = dta_xtset(key)  # a .dta remembers its xtset (characteristics _TSpanel/_TStvar)
+            if (pv or tv) and all(v is None or v in self.df.columns for v in (pv, tv)):
+                self.panel = (pv, tv)
+                if tv:
+                    self.df = self.df.sort_values([v for v in (pv, tv) if v]).reset_index(drop=True)
         self.log(ln, line, "data", f"loaded {fname}: N={len(df)}, vars={df.shape[1]}")
 
     def by_groups(self, by):
@@ -1025,7 +1065,7 @@ class Session:
         groups, gvars = (grp if grp else (None, None))
         p = split_command(rest)
         body = p["body"]
-        m = re.match(r"^(?:(byte|int|long|float|double|str\d*|strL)\s+)?([A-Za-z_]\w*)\s*=\s*(.*)$", body, re.S)
+        m = re.match(r"^(?:(byte|int|long|float|double|str\d*|strL)\s+)?([^\W\d]\w*)\s*=\s*(.*)$", body, re.S)
         if not m:
             raise StataError(f"cannot parse {c}: {body}")
         name, expr = m.group(2), m.group(3).strip()
@@ -1042,8 +1082,11 @@ class Session:
             val = pd.Series(val, index=df.index)
         if val.dtype == bool:
             val = val.astype(float)
+        floats = df.attrs.setdefault("ek_float", set())
         if c.startswith("rep"):
             name = self.resolve_name(name)
+            if name in floats and not _isstr(val):
+                val = _to_float32(val)
             if cond is not None:
                 df.loc[cond, name] = val[cond]
             else:
@@ -1055,6 +1098,10 @@ class Session:
             val = val.where(cond, np.nan if (not _isstr(val)) else "")
         if (not _isstr(val)):
             val = val.astype(float)
+            # Stata stores new numeric variables as `float` unless a type is given or `set type double` is on
+            if (m.group(1) or self.default_type) == "float":
+                val = _to_float32(val)
+                floats.add(name)
         df[name] = val
 
     def egen(self, expr, groups, cond, opts):
@@ -1183,14 +1230,46 @@ class Session:
             for code, idx in x.groupby(g.values).groups.items():
                 s = x.loc[idx]
                 a, b = stata_pctile(s, lo), stata_pctile(s, hi)
+                if not byv:  # winsor2.ado keeps the cutoffs in local macros (`local qleft = r(r1)`), i.e. as text
+                    a, b = stata_macro_num(a), stata_macro_num(b)
                 if trim:
                     out.loc[idx] = s.where((s >= a) & (s <= b))
                 else:
                     out.loc[idx] = s.clip(a, b)
+            floats = df.attrs.setdefault("ek_float", set())
             if replace:
-                df[v] = out
-            else:
-                df[v + suffix] = out
+                df[v] = _to_float32(out) if v in floats else out
+            else:  # winsor2 creates the new variable with the source's storage type
+                df[v + suffix] = _to_float32(out) if v in floats else out
+                if v in floats:
+                    floats.add(v + suffix)
+
+    def c_center(self, ln, rest, line):
+        """SSC `center` (Ben Jann): c_x = (x - mean(x)) [/ sd(x)], mean over the non-missing obs of each
+        variable within [if] (casewise: obs non-missing in all listed variables). Stored as float unless `double`."""
+        p = split_command(rest)
+        opts = p["opts"]
+        df = self.need_df()
+        vs = self.expand_varlist(p["body"].split())
+        touse = self.mask(p["cond"], p["inrange"]) if (p["cond"] or p["inrange"]) else pd.Series(True, index=df.index)
+        if getopt(opts, "casewise") is not None:
+            touse = touse & df[vs].notna().all(axis=1)
+        gen = getopt(opts, "gen:generate")
+        prefix = "" if getopt(opts, "inplace") is not None else (getopt(opts, "prefix") or "c_")
+        std = getopt(opts, "s:standardize") is not None
+        dbl = getopt(opts, "double") is not None
+        floats = df.attrs.setdefault("ek_float", set())
+        for i, v in enumerate(vs):
+            x = df[v].astype(float).where(touse)
+            out = x - x.mean()
+            if std:
+                out = out / x.std(ddof=1)
+            name = (gen.split()[i] if gen and gen is not True else prefix + v) if prefix or gen else v
+            if name in df.columns and name != v and getopt(opts, "replace") is None:
+                raise StataError(f"center: {name} already defined")
+            if not dbl and name != v:
+                out = _to_float32(out); floats.add(name)
+            df[name] = out if name != v else df[v].where(~touse, out)
 
     def c_merge(self, ln, rest, line):
         p = split_command(rest)
@@ -1360,7 +1439,7 @@ class Session:
     def _protect(self, e, names):
         # coefficient names like L.x or 2010.year#c.z are not valid identifiers: map to placeholders
         for i, n in enumerate(sorted(names, key=len, reverse=True)):
-            if not re.match(r"^[A-Za-z_]\w*$", n) and n in e:
+            if not re.match(r"^[^\W\d]\w*$", n) and n in e:
                 ph = f"__c{i}"
                 self._PROT[ph] = n
                 e = e.replace(n, ph)
@@ -1443,6 +1522,11 @@ class Session:
             k = v[0].lower()
             if k.startswith("cl"):
                 return "cluster", v[1:]
+            if k in ("hc2", "hc3"):
+                if cmd in ("reg", "regress"):
+                    return k, []
+                self.warnings.append(f"{cmd}: vce({k}) is only implemented for regress; robust (HC1) used")
+                return "robust", []
             if k.startswith("r") or k.startswith("hc") or k == "hetero":
                 return "robust", []
             if k in ("unadjusted", "ols", "un", "conventional", "oim", "opg"):
@@ -1479,10 +1563,12 @@ class Session:
                 y, ex_t, en_t, in_t = iv
                 if c == "ivregress":
                     est_kind = y.lower(); y = ex_t[0]; ex_t = ex_t[1:]
+                    if est_kind == "gmm" and vce == "iid" and not getopt(opts, "vce"):
+                        vce = "robust"  # ivregress gmm defaults: wmatrix(robust), vce(robust)
                 else:
                     est_kind = "liml" if getopt(opts, "liml") else "2sls"
                     if getopt(opts, "gmm2s") or getopt(opts, "gmm"):
-                        self.warnings.append(f"L{ln}: GMM estimator approximated by 2SLS (coefficients identical only if exactly identified)")
+                        est_kind = "gmm"
             else:
                 toks = self.tokens(p["body"])
                 y, ex_t, en_t, in_t, est_kind = toks[0], toks[1:], [], [], "ols"
@@ -1491,6 +1577,7 @@ class Session:
             enn = self.design(en_t, E)
             inn = self.design(in_t, E)
             fe, conv, drop_single, constant = [], "reg", False, getopt(opts, "nocons:noconstant") is None
+            slopes = []
             fe_names = None
             if c == "reghdfe" or c == "ivreghdfe":
                 ab = getopt(opts, "a:absorb")
@@ -1499,8 +1586,17 @@ class Session:
                 if ab and ab is not True:
                     for t in ab.split():
                         t = re.sub(r"^\w+=", "", t)
-                        if re.search(r"c\.|##", t):
-                            raise StataError(f"heterogeneous slopes in absorb({t}) not supported")
+                        if re.search(r"(^|#)c\.", t):  # heterogeneous slopes: i.g#c.x (slope only), g##c.x (+ intercept)
+                            wi = "##" in t
+                            parts = [x for x in re.split(r"##|#", t) if x]
+                            xs = [self.resolve_name(x[2:]) for x in parts if x.startswith("c.")]
+                            gs = [self.resolve_name(re.sub(r"^i\.", "", x)) for x in parts if not x.startswith("c.")]
+                            if len(xs) != 1 or not gs:
+                                raise StataError(f"absorb({t}): only one continuous variable per slope term is supported")
+                            for col in gs + xs:
+                                E[col] = df[col].values
+                            slopes.append((gs, xs[0], wi))
+                            continue
                         cols = [self.resolve_name(re.sub(r"^i\.", "", x)) for x in t.split("#")]
                         for col in cols:
                             E[col] = df[col].values
@@ -1546,7 +1642,8 @@ class Session:
                 Ed = E[msk.values]
                 res = estimate(Ed, ycol, exn, endog=enn, instruments=inn, fe=fe, vce=vce, cluster=clcols,
                                weights=weights, wtype=wtype, convention=conv, drop_singletons=drop_single,
-                               constant=constant, small=small, estimator=("liml" if est_kind == "liml" else "2sls"))
+                               constant=constant, small=small, slopes=slopes,
+                               estimator=(est_kind if est_kind in ("liml", "gmm") else "2sls"))
                 ridx = res.pop("_index")
                 if not enn and c not in ("sgmediation2", "sgmediation"):
                     res["_boot"] = {"E": Ed.loc[ridx], "y": ycol, "x": list(exn), "fe": fe, "cluster": clcols,
@@ -1894,6 +1991,58 @@ class Session:
         if r.get("margins_dydx"):
             out.append("\nAverage marginal effects: " + ", ".join(f"{k}={v['dydx']:.4f}({v['se']:.4f})" for k, v in list(r["margins_dydx"].items())[:10] if not self.is_dummy(k)))
         return out
+
+
+def dta_xtset(path):
+    """(panelvar, timevar) stored in a Stata 117-119 .dta's characteristics (_dta[_TSpanel], _dta[_TStvar])."""
+    import struct
+    try:
+        with open(path, "rb") as fh:
+            head = fh.read(200)
+            m = re.search(rb"<release>(\d+)</release>", head)
+            if not m or int(m.group(1)) < 117:
+                return None, None
+            rel = int(m.group(1))
+            blob = fh.read()
+        i, j = blob.find(b"<characteristics>"), blob.find(b"</characteristics>")
+        if i < 0 or j < 0:
+            return None, None
+        seg, w = blob[i + 17:j], (33 if rel == 117 else 129)
+        out = {}
+        for mm in re.finditer(rb"<ch>", seg):
+            k = mm.end()
+            L = struct.unpack("<I", seg[k:k + 4])[0]
+            body = seg[k + 4:k + 4 + L]
+            var = body[:w].split(b"\0")[0].decode("utf-8", "replace")
+            name = body[w:2 * w].split(b"\0")[0].decode("utf-8", "replace")
+            if var == "_dta" and name in ("_TSpanel", "_TStvar"):
+                out[name] = body[2 * w:].split(b"\0")[0].decode("utf-8", "replace") or None
+        return out.get("_TSpanel"), out.get("_TStvar")
+    except Exception:
+        return None, None
+
+
+def _to_float32(s):
+    """Round to Stata `float` storage (IEEE single precision), keeping a float64 Series."""
+    return pd.Series(np.asarray(s, dtype=np.float64).astype(np.float32).astype(np.float64), index=s.index)
+
+
+def stata_macro_num(v, width=18):
+    """Value a number takes after a round trip through a Stata macro (`local x = exp`).
+
+    The result is kept as %18.0g-style text: at most `width` characters, leading zero dropped, so small numbers
+    lose significant digits (0.0040976768359541893 -> ".00409767683595419"). This decides which observation sits
+    exactly on a winsor2 trim cutoff; calibrated on 谭诗羽等(2026)《中国工业经济》表2A (N 4982, coef 0.0159).
+    """
+    if v is None or not np.isfinite(v) or v == 0:
+        return v
+    for sig in range(17, 0, -1):
+        s = format(v, f".{sig}g")
+        if "e" not in s:
+            s = s.replace("0.", ".", 1) if s.startswith(("0.", "-0.")) else s
+        if len(s) <= width:
+            return float(s)
+    return v
 
 
 def stata_pctile(s, p):

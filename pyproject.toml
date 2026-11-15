@@ -1,0 +1,31 @@
+[project]
+name = "fin-econometrics-skills"
+version = "0.3.0"
+description = "Dev environment for the fin-econometrics Agent Skill (the skill itself ships with requirements.txt)"
+requires-python = ">=3.10"
+dependencies = [
+    "pandas>=2.0",
+    "numpy>=1.24",
+    "scipy>=1.10",
+    "statsmodels>=0.14",
+    "linearmodels>=6.0",
+    "plotly>=5.0",
+    "matplotlib>=3.7",
+    "openpyxl>=3.1",
+    "lxml>=4.9",
+    "pyfixest>=0.30",
+]
+
+[dependency-groups]
+dev = ["pytest>=8", "wildboottest"]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+    "slow: long-running estimation",
+    "papers: needs local journal replication packages (EK_PAPERS_DIR)",
+    "stata: needs a local Stata installation (EK_STATA)",
+]

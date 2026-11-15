@@ -13,7 +13,7 @@ TOK = re.compile(r"""\s*(?:
  (?P<str>"[^"]*"|`"[^"]*"')|
  (?P<op>==|!=|~=|>=|<=|&&|\|\||[-+*/^()<>&|!~,\[\]=])|
  (?P<miss>\.[a-z]?)|
- (?P<name>(?:(?:[LDFSldfs]\d*)+\.)?[A-Za-z_][A-Za-z0-9_]*)
+ (?P<name>(?:(?:[LDFSldfs]\d*)+\.)?[^\W\d]\w*)
 )""", re.X)
 
 
@@ -233,6 +233,8 @@ class Evaluator:
             with np.errstate(all="ignore"):
                 r = npf[name](A[0])
             return r.replace([np.inf, -np.inf], np.nan) if isinstance(r, pd.Series) else r
+        if name == "scalar":  # scalar(name): the argument already resolved to the scalar's value
+            return A[0]
         if name == "round":
             u = A[1] if len(A) > 1 else 1.0
             return np.round(A[0] / u) * u

@@ -1,0 +1,1010 @@
+{
+"tolerance": {
+"rel": 0.02
+},
+"targets": [
+{
+"label": "表1A(1)",
+"estimates": "ek_01/stata_estimates.json",
+"match": {
+"id": 1
+},
+"N": 6716,
+"coefs": {
+"treat_post": {
+"coef": "-3.2572**",
+"se": "1.2611"
+},
+"treat": {
+"coef": "0.0070",
+"se": "0.7627"
+},
+"post": {
+"coef": "-4.3298***",
+"se": "0.8725"
+}
+},
+"stats": {
+"r2": "0.0412"
+}
+},
+{
+"label": "表1A(2)",
+"estimates": "ek_01/stata_estimates.json",
+"match": {
+"id": 2
+},
+"N": 6170,
+"coefs": {
+"treat_post": {
+"coef": "-3.7401***",
+"se": "1.1705"
+},
+"treat": {
+"coef": "-0.6260",
+"se": "0.5166"
+},
+"post": {
+"coef": "-2.9394***",
+"se": "0.7838"
+}
+},
+"stats": {
+"r2": "0.1519"
+}
+},
+{
+"label": "表1A(3)",
+"estimates": "ek_01/stata_estimates.json",
+"match": {
+"id": 3
+},
+"N": 6140,
+"coefs": {
+"treat_post": {
+"coef": "-3.5887***",
+"se": "0.6111"
+}
+},
+"stats": {
+"r2": "0.6056"
+}
+},
+{
+"label": "表1A(4)",
+"estimates": "ek_01/stata_estimates.json",
+"match": {
+"id": 4
+},
+"N": 6140,
+"coefs": {
+"treat_post": {
+"coef": "-3.5700***",
+"se": "0.6036"
+}
+},
+"stats": {
+"r2": "0.6058"
+}
+},
+{
+"label": "表1A(5)",
+"estimates": "ek_01/stata_estimates.json",
+"match": {
+"id": 5
+},
+"N": 5481,
+"coefs": {
+"treat_post": {
+"coef": "-3.6772***",
+"se": "0.6951"
+}
+},
+"stats": {
+"r2": "0.6352"
+}
+},
+{
+"label": "表1B(1)",
+"estimates": "ek_02/stata_estimates.json",
+"match": {
+"id": 1
+},
+"N": 5481,
+"coefs": {
+"post_score": {
+"coef": "-0.8451***",
+"se": "0.2262"
+}
+},
+"stats": {
+"r2": "0.6344"
+}
+},
+{
+"label": "表1B(2)",
+"estimates": "ek_02/stata_estimates.json",
+"match": {
+"id": 2
+},
+"N": 5477,
+"coefs": {
+"post_score": {
+"coef": "-0.7927***",
+"se": "0.2383"
+}
+},
+"stats": {
+"r2": "0.6172"
+}
+},
+{
+"label": "表1B(3)",
+"estimates": "ek_02/stata_estimates.json",
+"match": {
+"id": 3
+},
+"N": 5383,
+"coefs": {
+"post_score": {
+"coef": "-0.2658***",
+"se": "0.0952"
+}
+},
+"stats": {
+"r2": "0.6140"
+}
+},
+{
+"label": "表1B(4)",
+"estimates": "ek_02/stata_estimates.json",
+"match": {
+"id": 4
+},
+"N": 5527,
+"coefs": {
+"post_score": {
+"coef": "-0.5467***",
+"se": "0.1863"
+}
+},
+"stats": {
+"r2": "0.5770"
+}
+},
+{
+"label": "表2A(1)",
+"estimates": "ek_04/stata_estimates.json",
+"match": {
+"id": 1
+},
+"N": 5016,
+"coefs": {
+"treat_post": {
+"coef": "0.2997***",
+"se": "0.0500"
+}
+},
+"stats": {
+"r2": "0.8747"
+}
+},
+{
+"label": "表2A(2)",
+"estimates": "ek_04/stata_estimates.json",
+"match": {
+"id": 2
+},
+"N": 5016,
+"coefs": {
+"score_post": {
+"coef": "0.0770***",
+"se": "0.0246"
+}
+},
+"stats": {
+"r2": "0.8746"
+}
+},
+{
+"label": "表2A(3)",
+"estimates": "ek_04/stata_estimates.json",
+"match": {
+"id": 3
+},
+"N": 4982,
+"coefs": {
+"treat_post": {
+"coef": "0.0159***",
+"se": "0.0043"
+}
+},
+"stats": {
+"r2": "0.7877"
+}
+},
+{
+"label": "表2A(4)",
+"estimates": "ek_04/stata_estimates.json",
+"match": {
+"id": 4
+},
+"N": 4982,
+"coefs": {
+"score_post": {
+"coef": "0.0053***",
+"se": "0.0013"
+}
+},
+"stats": {
+"r2": "0.7881"
+}
+},
+{
+"label": "表2B(1)",
+"estimates": "ek_05/stata_estimates.json",
+"match": {
+"id": 1
+},
+"N": 5044,
+"coefs": {
+"treat_post": {
+"coef": "0.6029***",
+"se": "0.1125"
+}
+},
+"stats": {
+"r2": "0.8374"
+}
+},
+{
+"label": "表2B(2)",
+"estimates": "ek_05/stata_estimates.json",
+"match": {
+"id": 2
+},
+"N": 5044,
+"coefs": {
+"post_score": {
+"coef": "0.1783***",
+"se": "0.0340"
+}
+},
+"stats": {
+"r2": "0.8377"
+}
+},
+{
+"label": "表2B(3)",
+"estimates": "ek_05/stata_estimates.json",
+"match": {
+"id": 3
+},
+"N": 4730,
+"coefs": {
+"treat_post": {
+"coef": "0.1612**",
+"se": "0.0739"
+}
+},
+"stats": {
+"r2": "0.2720"
+}
+},
+{
+"label": "表2B(4)",
+"estimates": "ek_05/stata_estimates.json",
+"match": {
+"id": 4
+},
+"N": 4730,
+"coefs": {
+"treat_post": {
+"coef": "0.1799*",
+"se": "0.1077"
+}
+},
+"stats": {
+"r2": "0.3076"
+}
+},
+{
+"label": "表2C(1)",
+"estimates": "ek_06/stata_estimates.json",
+"match": {
+"id": 1
+},
+"N": 5700,
+"coefs": {
+"treat_post": {
+"coef": "1.9574***",
+"se": "0.2601"
+}
+},
+"stats": {
+"r2": "0.8736"
+}
+},
+{
+"label": "表2C(2)",
+"estimates": "ek_06/stata_estimates.json",
+"match": {
+"id": 2
+},
+"N": 5700,
+"coefs": {
+"post_score": {
+"coef": "0.2559***",
+"se": "0.0779"
+}
+},
+"stats": {
+"r2": "0.8723"
+}
+},
+{
+"label": "表2C(3)",
+"estimates": "ek_06/stata_estimates.json",
+"match": {
+"id": 3
+},
+"N": 4376,
+"coefs": {
+"treat_post": {
+"coef": "0.6409**",
+"se": "0.2616"
+}
+},
+"stats": {
+"r2": "0.8893"
+}
+},
+{
+"label": "表2C(4)",
+"estimates": "ek_06/stata_estimates.json",
+"match": {
+"id": 4
+},
+"N": 4376,
+"coefs": {
+"post_score": {
+"coef": "0.0591",
+"se": "0.0707"
+}
+},
+"stats": {
+"r2": "0.8890"
+}
+},
+{
+"label": "表2C(5)",
+"estimates": "ek_06/stata_estimates.json",
+"match": {
+"id": 5
+},
+"N": 5202,
+"coefs": {
+"treat_post": {
+"coef": "0.2231***",
+"se": "0.0567"
+}
+},
+"stats": {
+"r2": "0.8720"
+}
+},
+{
+"label": "表2C(6)",
+"estimates": "ek_06/stata_estimates.json",
+"match": {
+"id": 6
+},
+"N": 5202,
+"coefs": {
+"treat_post": {
+"coef": "0.3231***",
+"se": "0.0687"
+}
+},
+"stats": {
+"r2": "0.8303"
+}
+},
+{
+"label": "表3(1)",
+"estimates": "ek_07/stata_estimates.json",
+"match": {
+"id": 1
+},
+"N": 5881,
+"coefs": {
+"treat_post": {
+"coef": "-0.1574***",
+"se": "0.0296"
+}
+},
+"stats": {
+"r2": "0.9284"
+}
+},
+{
+"label": "表3(2)",
+"estimates": "ek_07/stata_estimates.json",
+"match": {
+"id": 2
+},
+"N": 5881,
+"coefs": {
+"score_post": {
+"coef": "-0.0592***",
+"se": "0.0098"
+}
+},
+"stats": {
+"r2": "0.9289"
+}
+},
+{
+"label": "表3(3)",
+"estimates": "ek_07/stata_estimates.json",
+"match": {
+"id": 3
+},
+"N": 4548,
+"coefs": {
+"treat_post": {
+"coef": "-0.1231***",
+"se": "0.0284"
+},
+"strict_pct2020_mean_treat_post": {
+"coef": "-0.2603**",
+"se": "0.1041"
+}
+},
+"stats": {
+"r2": "0.9189"
+}
+},
+{
+"label": "表3(4)",
+"estimates": "ek_07/stata_estimates.json",
+"match": {
+"id": 4
+},
+"N": 4548,
+"coefs": {
+"score_post": {
+"coef": "-0.0565***",
+"se": "0.0102"
+},
+"strict_pct2020_mean_score_post": {
+"coef": "-0.0526*",
+"se": "0.0286"
+}
+},
+"stats": {
+"r2": "0.9197"
+}
+},
+{
+"label": "表4A(1)",
+"estimates": "ek_08/stata_estimates.json",
+"match": {
+"id": 1
+},
+"N": 5481,
+"coefs": {
+"treat_post": {
+"coef": "-4.0707***",
+"se": "1.0828"
+},
+"treat_post_en2_2124": {
+"coef": "0.1758",
+"se": "0.3309"
+}
+},
+"stats": {
+"r2": "0.6352"
+}
+},
+{
+"label": "表4A(2)",
+"estimates": "ek_08/stata_estimates.json",
+"match": {
+"id": 2
+},
+"N": 5881,
+"coefs": {
+"treat_post": {
+"coef": "-0.1094***",
+"se": "0.0410"
+},
+"treat_post_en2_2124": {
+"coef": "-0.0210*",
+"se": "0.0112"
+}
+},
+"stats": {
+"r2": "0.9285"
+}
+},
+{
+"label": "表4A(3)",
+"estimates": "ek_08/stata_estimates.json",
+"match": {
+"id": 3
+},
+"N": 5044,
+"coefs": {
+"treat_post": {
+"coef": "0.3789***",
+"se": "0.1336"
+},
+"treat_post_en2_2124": {
+"coef": "0.0948***",
+"se": "0.0359"
+}
+},
+"stats": {
+"r2": "0.8378"
+}
+},
+{
+"label": "表4A(4)",
+"estimates": "ek_08/stata_estimates.json",
+"match": {
+"id": 4
+},
+"N": 5700,
+"coefs": {
+"treat_post": {
+"coef": "1.9947***",
+"se": "0.2840"
+},
+"treat_post_en2_2124": {
+"coef": "-0.0161",
+"se": "0.0610"
+}
+},
+"stats": {
+"r2": "0.8736"
+}
+},
+{
+"label": "表4A(5)",
+"estimates": "ek_08/stata_estimates.json",
+"match": {
+"id": 5
+},
+"N": 4376,
+"coefs": {
+"treat_post": {
+"coef": "0.8088***",
+"se": "0.2786"
+},
+"treat_post_en2_2124": {
+"coef": "-0.0706",
+"se": "0.0663"
+}
+},
+"stats": {
+"r2": "0.8893"
+}
+},
+{
+"label": "表4B(1)",
+"estimates": "ek_09/stata_estimates.json",
+"match": {
+"id": 1
+},
+"N": 5481,
+"coefs": {
+"treat_post": {
+"coef": "-7.6560***",
+"se": "1.0552"
+},
+"treat_post_middle": {
+"coef": "3.6734***",
+"se": "1.0521"
+},
+"treat_post_large": {
+"coef": "7.6388***",
+"se": "1.1003"
+}
+},
+"stats": {
+"r2": "0.6385"
+}
+},
+{
+"label": "表4B(2)",
+"estimates": "ek_09/stata_estimates.json",
+"match": {
+"id": 2
+},
+"N": 5879,
+"coefs": {
+"treat_post": {
+"coef": "-0.3088***",
+"se": "0.0710"
+},
+"treat_post_middle": {
+"coef": "0.1789**",
+"se": "0.0729"
+},
+"treat_post_large": {
+"coef": "0.2465**",
+"se": "0.1081"
+}
+},
+"stats": {
+"r2": "0.9286"
+}
+},
+{
+"label": "表4B(3)",
+"estimates": "ek_09/stata_estimates.json",
+"match": {
+"id": 3
+},
+"N": 5044,
+"coefs": {
+"treat_post": {
+"coef": "1.1357***",
+"se": "0.2099"
+},
+"treat_post_middle": {
+"coef": "-0.5435***",
+"se": "0.1683"
+},
+"treat_post_large": {
+"coef": "-0.9782***",
+"se": "0.2023"
+}
+},
+"stats": {
+"r2": "0.8388"
+}
+},
+{
+"label": "表4B(4)",
+"estimates": "ek_09/stata_estimates.json",
+"match": {
+"id": 4
+},
+"N": 5700,
+"coefs": {
+"treat_post": {
+"coef": "2.9364***",
+"se": "0.5205"
+},
+"treat_post_middle": {
+"coef": "-1.1234**",
+"se": "0.5118"
+},
+"treat_post_large": {
+"coef": "-1.6327***",
+"se": "0.5542"
+}
+},
+"stats": {
+"r2": "0.8739"
+}
+},
+{
+"label": "表4B(5)",
+"estimates": "ek_09/stata_estimates.json",
+"match": {
+"id": 5
+},
+"N": 4376,
+"coefs": {
+"treat_post": {
+"coef": "1.0590**",
+"se": "0.5180"
+},
+"treat_post_middle": {
+"coef": "-0.4251",
+"se": "0.4009"
+},
+"treat_post_large": {
+"coef": "-0.7991*",
+"se": "0.4301"
+}
+},
+"stats": {
+"r2": "0.8895"
+}
+},
+{
+"label": "表5A(1)",
+"estimates": "ek_10/stata_estimates.json",
+"match": {
+"id": 1
+},
+"N": 5481,
+"coefs": {
+"treat_post": {
+"coef": "-1.1977",
+"se": "0.8359"
+},
+"treat_post_lnpripat_auth": {
+"coef": "-1.2050***",
+"se": "0.3295"
+}
+},
+"stats": {
+"r2": "0.6371"
+}
+},
+{
+"label": "表5A(2)",
+"estimates": "ek_10/stata_estimates.json",
+"match": {
+"id": 3
+},
+"N": 5881,
+"coefs": {
+"treat_post": {
+"coef": "-0.2071***",
+"se": "0.0368"
+},
+"treat_post_lnpripat_auth": {
+"coef": "0.0247**",
+"se": "0.0108"
+}
+},
+"stats": {
+"r2": "0.9285"
+}
+},
+{
+"label": "表5A(3)",
+"estimates": "ek_10/stata_estimates.json",
+"match": {
+"id": 5
+},
+"N": 5044,
+"coefs": {
+"treat_post": {
+"coef": "0.9451***",
+"se": "0.1333"
+},
+"treat_post_lnpripat_auth": {
+"coef": "-0.1530***",
+"se": "0.0398"
+}
+},
+"stats": {
+"r2": "0.8382"
+}
+},
+{
+"label": "表5A(4)",
+"estimates": "ek_10/stata_estimates.json",
+"match": {
+"id": 7
+},
+"N": 5700,
+"coefs": {
+"treat_post": {
+"coef": "1.5239***",
+"se": "0.3464"
+},
+"treat_post_lnpripat_auth": {
+"coef": "0.2132*",
+"se": "0.1099"
+}
+},
+"stats": {
+"r2": "0.8737"
+}
+},
+{
+"label": "表5A(5)",
+"estimates": "ek_10/stata_estimates.json",
+"match": {
+"id": 9
+},
+"N": 4376,
+"coefs": {
+"treat_post": {
+"coef": "0.0621",
+"se": "0.3266"
+},
+"treat_post_lnpripat_auth": {
+"coef": "0.2829***",
+"se": "0.0811"
+}
+},
+"stats": {
+"r2": "0.8898"
+}
+},
+{
+"label": "表5B(1)",
+"estimates": "ek_10/stata_estimates.json",
+"match": {
+"id": 2
+},
+"N": 5481,
+"coefs": {
+"treat_post": {
+"coef": "0.1283",
+"se": "1.0174"
+},
+"treat_post_lnaipat_auth": {
+"coef": "-1.3388***",
+"se": "0.3115"
+}
+},
+"stats": {
+"r2": "0.6381"
+}
+},
+{
+"label": "表5B(2)",
+"estimates": "ek_10/stata_estimates.json",
+"match": {
+"id": 4
+},
+"N": 5881,
+"coefs": {
+"treat_post": {
+"coef": "-0.2070***",
+"se": "0.0417"
+},
+"treat_post_lnaipat_auth": {
+"coef": "0.0178*",
+"se": "0.0095"
+}
+},
+"stats": {
+"r2": "0.9285"
+}
+},
+{
+"label": "表5B(3)",
+"estimates": "ek_10/stata_estimates.json",
+"match": {
+"id": 6
+},
+"N": 5044,
+"coefs": {
+"treat_post": {
+"coef": "0.9570***",
+"se": "0.1413"
+},
+"treat_post_lnaipat_auth": {
+"coef": "-0.1134***",
+"se": "0.0337"
+}
+},
+"stats": {
+"r2": "0.8379"
+}
+},
+{
+"label": "表5B(4)",
+"estimates": "ek_10/stata_estimates.json",
+"match": {
+"id": 8
+},
+"N": 5700,
+"coefs": {
+"treat_post": {
+"coef": "1.2284***",
+"se": "0.3862"
+},
+"treat_post_lnaipat_auth": {
+"coef": "0.2581**",
+"se": "0.0986"
+}
+},
+"stats": {
+"r2": "0.8738"
+}
+},
+{
+"label": "表5B(5)",
+"estimates": "ek_10/stata_estimates.json",
+"match": {
+"id": 10
+},
+"N": 4376,
+"coefs": {
+"treat_post": {
+"coef": "-0.0539",
+"se": "0.3811"
+},
+"treat_post_lnaipat_auth": {
+"coef": "0.2442***",
+"se": "0.0817"
+}
+},
+"stats": {
+"r2": "0.8897"
+}
+},
+{
+"label": "表6(1)",
+"estimates": "ek_11/stata_estimates.json",
+"match": {
+"id": 1
+},
+"N": 4796,
+"coefs": {
+"treat_post": {
+"coef": "-0.2088***",
+"se": "0.0503"
+}
+},
+"stats": {
+"r2": "0.6000"
+}
+},
+{
+"label": "表6(2)",
+"estimates": "ek_11/stata_estimates.json",
+"match": {
+"id": 2
+},
+"N": 4796,
+"coefs": {
+"post_score": {
+"coef": "-0.0314**",
+"se": "0.0120"
+}
+},
+"stats": {
+"r2": "0.5934"
+}
+},
+{
+"label": "表6(3)",
+"estimates": "ek_11/stata_estimates.json",
+"match": {
+"id": 3
+},
+"N": 4791,
+"coefs": {
+"treat_post": {
+"coef": "-0.1366***",
+"se": "0.0407"
+}
+},
+"stats": {
+"r2": "0.5815"
+}
+},
+{
+"label": "表6(4)",
+"estimates": "ek_11/stata_estimates.json",
+"match": {
+"id": 4
+},
+"N": 4791,
+"coefs": {
+"post_score": {
+"coef": "-0.0306***",
+"se": "0.0108"
+}
+},
+"stats": {
+"r2": "0.5800"
+}
+}
+],
+"estimates": [
+"ek_01/stata_estimates.json",
+"ek_02/stata_estimates.json",
+"ek_04/stata_estimates.json",
+"ek_05/stata_estimates.json",
+"ek_06/stata_estimates.json",
+"ek_07/stata_estimates.json",
+"ek_08/stata_estimates.json",
+"ek_09/stata_estimates.json",
+"ek_10/stata_estimates.json",
+"ek_11/stata_estimates.json"
+]
+}
