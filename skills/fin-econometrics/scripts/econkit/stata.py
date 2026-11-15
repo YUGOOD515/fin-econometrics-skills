@@ -40,9 +40,9 @@ OUTPUT_ONLY = {"esttab", "estout", "estadd", "outreg2", "outreg", "logout", "dis
 EXTRA_EST = {"newey", "qreg", "tobit", "ologit", "oprobit", "mlogit", "clogit", "xtlogit", "psmatch2"}
 UNSUPPORTED = {"xtdpd", "bdiff", "teffects",
                "didregress", "xtdidregress", "eventdd", "rdrobust", "synth",
-               "heckman", "sqreg", "xtqreg", "spxtregress", "xsmle", "gmm", "sem", "gsem",
-               "bootstrap", "permute", "simulate", "ritest", "xtgls", "xtpcse", "arima", "var", "vec",
-               "garch", "xtunitroot", "xtcointtest", "xttobit",
+               "sqreg", "xtqreg", "spxtregress", "xsmle", "gmm", "sem", "gsem",
+               "bootstrap", "permute", "simulate", "ritest", "vec", "garch",
+               "xtunitroot", "xtcointtest", "xttobit",
                "xtprobit", "ivprobit", "biprobit", "medeff", "khb", "estat"}
 
 

@@ -88,9 +88,15 @@ Also available: `tempfile/tempvar` + `` `name' `` macros, `xtsum` (overall/betwe
 
 Supported since v0.3 (see `references/advanced-methods.md`): `xtabond`, `xtdpdsys`, `xtabond2`,
 `csdid`, `eventstudyinteract`, `did_multiplegt(_dyn)`, `boottest`, `sensemakr`.
-Unsupported (warning, not silently skipped): `xtdpd`, `rdrobust`, `synth`,
-`heckman` (do the two-step by hand: probit → `predict xb` → `gen imr = normalden(xb)/normal(xb)` →
-OLS with `imr`), `bootstrap`, quantile panels, spatial models. Dynamic panels: run the paper's `xtabond2` line as written; if
+Supported since v0.4 (checked against StataNow 19 on `tests/cases/{ts,sel,gls}_models.do`):
+`arima` (exact Kalman ML, `ar() ma() arima(p,d,q)`, vce opg/oim/robust), `var` (`lags() exog()`),
+`arch` (`arch() garch()`, `arch0(xb)` priming, vce opg/robust), `heckman` (ML and `twostep`,
+vce oim/robust/cluster), `heckprobit`, `xtgls` (`panels() corr() igls force rhotype()`), `xtpcse`
+(`corr() het`), `prais` (`corc twostep vce(robust)`). Multi-equation results are keyed by Stata's
+full names (`ARMA:L.ar`, `s:z`, `/athrho`, `/mills:lambda`). Weak ARMA(1,1) likelihoods can leave
+coefficient gaps around 1e-4 versus Stata with an equal or higher ll; that is Stata's stopping rule.
+Unsupported (warning, not silently skipped): `xtdpd`, `rdrobust`, `synth`, `bootstrap`,
+quantile panels, spatial models. Dynamic panels: run the paper's `xtabond2` line as written; if
 the paper omits the instrument set, try `collapse` / lag limits and report which one reproduces the
 table, plus AR(2), Hansen p and the instrument count vs groups.
 `egen` functions: mean sd sum/total count min max median pctile iqr mode rank group tag std and
