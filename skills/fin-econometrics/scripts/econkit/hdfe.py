@@ -315,13 +315,16 @@ def _drop_collinear(X, names, tol=1e-9):
 
 def estimate(df, y, exog, endog=None, instruments=None, fe=None, vce="iid", cluster=None,
              weights=None, wtype="aweight", convention="reghdfe", drop_singletons=True,
-             constant=True, small=None, estimator="2sls", fe_names=None, label=None, slopes=None):
+             constant=True, small=None, estimator="2sls", fe_names=None, label=None, slopes=None,
+             fuller=None, kclass=None):
     """General linear (IV) estimator with absorbed FE.
 
     df: DataFrame already containing all needed (generated) columns.
     fe: list of column-lists (each item = an interaction, e.g. ["industry","year"]).
     cluster: list of column-lists (multiway allowed).
     vce: iid | robust | cluster.
+    fuller: optional nonnegative Fuller alpha, applied to the LIML eigenvalue.
+    kclass: optional fixed k (including zero for OLS); mutually exclusive with fuller.
     """
     endog = list(endog or [])
     instruments = list(instruments or [])
@@ -434,17 +437,43 @@ def estimate(df, y, exog, endog=None, instruments=None, fe=None, vce="iid", clus
                                "from cross-sectional variation (no unit FE) or from interacting it with a time-varying series")
         ZZi = _inv(Z.T @ Z)
         PzX = Z @ (ZZi @ (Z.T @ X))
-        if estimator == "liml":
-            Yy = np.column_stack([yt_w, Xen_w])
-            def _resid(A, B):
-                return A - B @ np.linalg.lstsq(B, A, rcond=None)[0] if B.shape[1] else A
-            Wm = _resid(Yy, Xex_w); Zm = _resid(Yy, Z)
-            kappa = float(np.min(np.real(np.linalg.eigvals(_inv(Zm.T @ Zm) @ (Wm.T @ Wm)))))
+        if fuller is not None or kclass is not None or estimator in ("liml", "kclass"):
+            if estimator == "kclass" and kclass is None:
+                raise ValueError("estimator='kclass' requires a kclass value")
+            if fuller is not None and kclass is not None:
+                raise ValueError("fuller() and kclass() are mutually exclusive")
+            if estimator == "gmm":
+                raise ValueError("GMM cannot be combined with fuller() or kclass()")
+            liml_lambda = None
+            if kclass is not None:
+                kappa = float(kclass)
+                if not np.isfinite(kappa):
+                    raise ValueError("kclass() must be finite")
+                estimator = "kclass"
+            else:
+                from scipy.linalg import eigvalsh
+                Yy = np.column_stack([yt_w, Xen_w])
+                def _resid(A, B):
+                    return A - B @ np.linalg.lstsq(B, A, rcond=None)[0] if B.shape[1] else A
+                Wm = _resid(Yy, Xex_w); Zm = _resid(Yy, Z)
+                # Symmetric generalized eigenproblem avoids a nonsymmetric inverse product.
+                liml_lambda = (1.0 if L2 == K2 else
+                               float(eigvalsh(Wm.T @ Wm, Zm.T @ Zm, subset_by_index=[0, 0])[0]))
+                kappa = liml_lambda
+                estimator = "liml"
+                if fuller is not None:
+                    alpha = float(fuller)
+                    # N and L use the estimation sample and retained instruments (including controls).
+                    if not np.isfinite(alpha) or alpha < 0 or Nd <= L or alpha > Nd - L:
+                        raise ValueError("fuller() must be finite and between 0 and N - L, with N > L")
+                    kappa -= alpha / (Nd - L)
             Xr = X - PzX
             A = X.T @ X - kappa * (Xr.T @ X)
             bread = _inv(A)
             b = bread @ (X.T @ yt_w - kappa * (Xr.T @ yt_w))
-            Xs = (1 - kappa) * X + kappa * PzX  # score regressor
+            # ivreg2 s_liml / [R] ivregress: k-class bread, but IV fitted regressors
+            # in the robust/cluster meat, including for Fuller and arbitrary k.
+            Xs = PzX
         else:
             kappa = 1.0
             bread = _inv(PzX.T @ X)
@@ -509,10 +538,7 @@ def estimate(df, y, exog, endog=None, instruments=None, fe=None, vce="iid", clus
             V = V * G / (G - 1)
     elif vce == "iid":
         s2 = rss / (df_r if (small or convention == "xtivreg") else Nd)  # xtivreg fe: dof-corrected sigma, z stats
-        if is_iv and estimator == "liml":
-            V = s2 * bread
-        else:
-            V = s2 * bread
+        V = s2 * bread
     else:
         S = Xs * e[:, None]
         if vce in ("hc2", "hc3"):
@@ -524,10 +550,14 @@ def estimate(df, y, exog, endog=None, instruments=None, fe=None, vce="iid", clus
             sc = (Nd / df_r) if small else 1.0
             V, _ = sandwich(bread, S, "robust", scale_fn=lambda G: sc)
         else:
-            if small:
+            if is_iv and convention in ("ivreg2", "ivregress") and not small:
+                # Both commands use the unadjusted cluster meat unless small is requested.
+                V, G_list = sandwich(bread, S, "cluster", cl_codes, scale_fn=lambda G: 1.0)
+            elif small:
                 V, G_list = sandwich(bread, S, "cluster", cl_codes,
-                                     scale_fn=lambda G: (G / (G - 1)) * ((Nd - 1) / (Nd - K_nocons - df_a)))
-            else:  # ivreg2/ivreghdfe cluster: (N-1)/(N-K) * G/(G-1) even without `small` (calibrated)
+                                     scale_fn=lambda G: (G / (G - 1)) *
+                                     ((Nd if convention == "ivregress" else Nd - 1) / df_r))
+            else:  # preserve the absorbed-FE/xtivreg conventions (ivreghdfe implies an adjustment)
                 V, G_list = sandwich(bread, S, "cluster", cl_codes,
                                      scale_fn=lambda G: (G / (G - 1)) * ((Nd - 1) / (Nd - K_nocons - df_a_iv)))
     se = np.sqrt(np.clip(np.diag(V), 0, None))
@@ -588,6 +618,8 @@ def estimate(df, y, exog, endog=None, instruments=None, fe=None, vce="iid", clus
         "F": F, "F_p": Fp, "omitted_collinear": dropped,
     }
     if is_iv:
+        if estimator in ("liml", "kclass"):
+            out.update({"kappa": kappa, "liml_lambda": liml_lambda, "fuller": fuller})
         out["iv"] = iv_diagnostics(yt_w, Xen_w, Zx_w, Xex_w, e, b[:K2], vce, cl_codes, N, small,
                                    df_a=df_a_iv, endog=endog, instruments=instruments, kappa=kappa)
         out["endog"], out["instruments"] = endog, instruments

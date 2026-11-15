@@ -1570,16 +1570,55 @@ class Session:
             res = self.est_extra(c, p, opts, msk, vce, clv, ln)
         else:
             iv = self.parse_iv_body(p["body"]) if c in ("ivreghdfe", "ivreg2", "ivregress", "xtivreg", "xtivreg2", "ivreg") else None
+            iv_kopts = {}
+            if c in ("ivreg2", "ivregress", "ivreghdfe"):
+                # Keep this audit local to the IV commands: every option not actually
+                # consumed here must be visible in the session's warning log.
+                supported = ["vce", "cl:cluster", "r:robust", "nocons:noconstant", "small",
+                             "res:residuals", "fuller", "kclass"]
+                if c != "ivregress":
+                    supported += ["liml", "gmm2s", "gmm"]
+                if c == "ivreghdfe":
+                    supported += ["a:absorb", "keepsin:keepsingletons"]
+                for key, value in opts.items():
+                    if not any(getopt({key: value}, spec) is not None for spec in supported):
+                        self.log(ln, line, "warning", f"{c}: option {key} is not implemented; ignored")
+                vspec = getopt(opts, "vce")
+                if vspec is not None:
+                    vk = str(vspec).split()[0].lower() if str(vspec).split() else ""
+                    if not (vk.startswith("cl") or vk in ("robust", "r", "unadjusted", "un", "ols", "conventional")):
+                        self.log(ln, line, "warning", f"{c}: vce({vspec}) is not implemented; using {vce}")
+                for key in ("fuller", "kclass"):
+                    value = getopt(opts, key)
+                    if value is not None:
+                        try:
+                            if value is True:
+                                raise ValueError()
+                            iv_kopts[key] = float(value)
+                            if not np.isfinite(iv_kopts[key]) or (key == "fuller" and iv_kopts[key] < 0):
+                                raise ValueError()
+                        except (TypeError, ValueError):
+                            raise StataError(f"{key}() requires a finite {'nonnegative ' if key == 'fuller' else ''}number")
+                if len(iv_kopts) > 1:
+                    raise StataError("fuller() and kclass() are mutually exclusive")
             if iv:
                 y, ex_t, en_t, in_t = iv
                 if c == "ivregress":
                     est_kind = y.lower(); y = ex_t[0]; ex_t = ex_t[1:]
+                    if est_kind not in ("2sls", "liml", "gmm"):
+                        raise StataError(f"ivregress: estimator {est_kind} is not implemented")
                     if est_kind == "gmm" and vce == "iid" and not getopt(opts, "vce"):
                         vce = "robust"  # ivregress gmm defaults: wmatrix(robust), vce(robust)
                 else:
                     est_kind = "liml" if getopt(opts, "liml") else "2sls"
                     if getopt(opts, "gmm2s") or getopt(opts, "gmm"):
+                        if c in ("ivreg2", "ivreghdfe") and getopt(opts, "liml"):
+                            raise StataError("liml and gmm/gmm2s are mutually exclusive")
                         est_kind = "gmm"
+                if iv_kopts:
+                    if est_kind == "gmm":
+                        raise StataError("GMM cannot be combined with fuller() or kclass()")
+                    est_kind = "kclass" if "kclass" in iv_kopts else "liml"
             else:
                 toks = self.tokens(p["body"])
                 y, ex_t, en_t, in_t, est_kind = toks[0], toks[1:], [], [], "ols"
@@ -1654,7 +1693,8 @@ class Session:
                 res = estimate(Ed, ycol, exn, endog=enn, instruments=inn, fe=fe, vce=vce, cluster=clcols,
                                weights=weights, wtype=wtype, convention=conv, drop_singletons=drop_single,
                                constant=constant, small=small, slopes=slopes,
-                               estimator=(est_kind if est_kind in ("liml", "gmm") else "2sls"))
+                               estimator=(est_kind if est_kind in ("liml", "gmm", "kclass") else "2sls"),
+                               **iv_kopts)
                 ridx = res.pop("_index")
                 if not enn and c not in ("sgmediation2", "sgmediation"):
                     res["_boot"] = {"E": Ed.loc[ridx], "y": ycol, "x": list(exn), "fe": fe, "cluster": clcols,
