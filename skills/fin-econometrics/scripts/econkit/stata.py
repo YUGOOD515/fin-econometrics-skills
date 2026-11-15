@@ -982,6 +982,7 @@ class Session:
             if self.est_filter and c not in EXT_POST and not self.est_filter.search(line):
                 self.last = None
                 self.log(ln, line, "skipped", "filtered out by --est-filter"); return
+            self.by_prefix = by   # ("by"|"bys"|"bysort", "varlist") or None, for extension commands
             return EXT_COMMANDS[c].dispatch(self, ln, c, rest, line, eststo_name)
         if c in UNSUPPORTED:
             self.log(ln, line, "warning", f"command '{c}' not supported by ek stata: run it in Stata or implement manually (see references/replication.md)")
