@@ -23,6 +23,10 @@ from stata_gold import EK_EST, GOLDEN_DIR, ekstata
 
 TOL = {"b": (1e-6, 1e-3), "se": (1e-5, 1e-2), "stat": (1e-4, 1e-2)}
 
+# Multi-equation commands whose ek results key every coefficient by Stata's full column name ("eq:var",
+# e.g. "ARMA:L.ar", "s:z", "y2:L.y1", "athrho:_cons"). For these a missing coefficient is a fail.
+FULLNAME_CMDS = {"arima", "var", "arch", "heckman", "heckprobit"}
+
 # (case, line) -> reason. Differences there are reported as level "known" instead of failing.
 KNOWN = {
     ("textbook", 7): "qreg at the median has several optimal LP vertices (same objective to 1e-9); "
@@ -126,6 +130,10 @@ def compare(name: str, golden: dict, ek: list[dict]) -> tuple[list[Finding], lis
                 F(sname, b, ekv, r, _level("stat", r))
                 continue
             nm = map_name(sname, dep)
+            if cmd in FULLNAME_CMDS and not re.search(r"(^|[#.:])(\d*b|\d*o|o)\.", sname):
+                nm = sname   # multi-equation command: ek must report every coefficient under Stata's full name
+            elif nm is None and sname in e["coefs"]:
+                nm = sname   # opt-in: ek reports this coefficient under Stata's full name (eq:var, /athrho ...)
             if nm is None or b is None or (b == 0 and not se):
                 continue
             c = e["coefs"].get(nm)
@@ -158,6 +166,13 @@ def compare(name: str, golden: dict, ek: list[dict]) -> tuple[list[Finding], lis
                 continue
             r = _rel(float(ev), gv, gv)
             F(s, gv, ev, r, _level("stat", r))
+        if cmd in FULLNAME_CMDS and sc.get("ll") is not None:   # ML commands must report the log likelihood
+            ev = e.get("ll")
+            if ev is None:
+                F("ll", sc["ll"], None, None, "fail", note="ek result has no 'll'")
+            else:
+                r = _rel(float(ev), sc["ll"], sc["ll"])
+                F("ll", sc["ll"], ev, r, _level("stat", r))
         if sc.get("N_clust") is not None and e.get("n_clusters"):
             G = min(e["n_clusters"])
             if int(G) != int(sc["N_clust"]):

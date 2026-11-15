@@ -29,7 +29,6 @@ from cases import CASES, case_paths  # noqa: E402  (tests/ is on sys.path under 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "skills" / "fin-econometrics" / "scripts"))
 from econkit import stata as ekstata  # noqa: E402
-from econkit import stata_ext  # noqa: E402
 
 GOLDEN_DIR = Path(__file__).resolve().parent / "golden"
 DEFAULT_STATA = r"C:\Program Files\StataNow19\StataMP-64.exe"
@@ -37,8 +36,8 @@ DEFAULT_STATA = r"C:\Program Files\StataNow19\StataMP-64.exe"
 # commands whose e() we record. ek-supported ones are compared; the rest only measure coverage.
 EK_EST = {"reg", "regress", "areg", "reghdfe", "xtreg", "ivreghdfe", "ivreg2", "ivregress", "xtivreg", "xtivreg2",
           "probit", "logit", "poisson", "nbreg", "ppmlhdfe", "dprobit", "ivreg"} | ekstata.EXTRA_EST | \
-         (stata_ext.COMMANDS - stata_ext.POST)
-OTHER_EST = {"heckman", "teffects", "xtgls", "xtpcse", "arima", "var", "vec", "xttobit", "xtprobit", "ivprobit",
+         (set(ekstata.EXT_COMMANDS) - ekstata.EXT_POST)
+OTHER_EST = {"heckman", "heckprobit", "teffects", "xtgls", "xtpcse", "arima", "var", "vec", "xttobit", "xtprobit", "ivprobit",
              "biprobit", "sqreg", "xtqreg", "rdrobust", "synth", "didregress", "xtdidregress", "eventdd", "gmm",
              "xtdpd", "xtlogit", "xtpoisson", "xtnbreg", "prais", "glm", "cnsreg", "hetregress", "truncreg",
              "intreg", "zip", "zinb", "streg", "stcox", "mixed", "xtmixed", "sem", "garch", "arch", "xtabond2"}

@@ -19,6 +19,10 @@ CASES: dict[str, tuple[str, str, str | None]] = {
     "textbook": ("tests", "cases/textbook.do", "../evals/data"),
     "panel_abdata": ("tests", "cases/panel_abdata.do", "../evals/v03"),
     "did_mpdta": ("tests", "cases/did_mpdta.do", "../evals/v03"),
+    # batch 3 (synthetic data, tests/data/gen_synthetic.py)
+    "ts_models": ("tests", "cases/ts_models.do", "data/ts"),
+    "sel_models": ("tests", "cases/sel_models.do", "data/sel"),
+    "gls_models": ("tests", "cases/gls_models.do", "data/gls"),
     # authors' replication packages (《中国工业经济》/《世界经济》)
     "li_yuhua": ("papers", "人工智能技术应用如何影响企业创新/李玉花+附件上传/程序.do", None),
     "sun_zao": ("papers", "工业智能化、劳动力技能结构与行业收入差距/孙早+附件上传/程序.do", None),

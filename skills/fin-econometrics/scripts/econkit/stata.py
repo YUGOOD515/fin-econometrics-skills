@@ -14,6 +14,16 @@ from .stexpr import _isstr
 from scipy import stats
 
 from . import stexpr, stata_ext
+import importlib as _importlib, pkgutil as _pkgutil
+
+# Extension command modules: stata_ext plus every econkit/stata_ext_*.py. Each defines COMMANDS (set of command
+# names), optional POST (post-estimation commands that attach to e(last)) and
+# dispatch(S, ln, c, rest, line, eststo_name). They must not import .stata at module level (circular import).
+EXT_MODULES = [stata_ext] + [_importlib.import_module(f"{__package__}.{_m.name}") for _m in
+                             sorted(_pkgutil.iter_modules([os.path.dirname(__file__)]), key=lambda m: m.name)
+                             if _m.name.startswith("stata_ext_")]
+EXT_COMMANDS = {c: m for m in EXT_MODULES for c in m.COMMANDS}
+EXT_POST = {c for m in EXT_MODULES for c in getattr(m, "POST", set())}
 from .hdfe import estimate, group_codes
 from .common import _clean
 import warnings
@@ -968,11 +978,11 @@ class Session:
             if self.vce_variants and self.last is not None and c not in ("sgmediation2", "sgmediation", "psmatch2"):
                 self._vce_scan(ln, c, rest, line)
             return out
-        if c in stata_ext.COMMANDS:
-            if self.est_filter and c not in stata_ext.POST and not self.est_filter.search(line):
+        if c in EXT_COMMANDS:
+            if self.est_filter and c not in EXT_POST and not self.est_filter.search(line):
                 self.last = None
                 self.log(ln, line, "skipped", "filtered out by --est-filter"); return
-            return stata_ext.dispatch(self, ln, c, rest, line, eststo_name)
+            return EXT_COMMANDS[c].dispatch(self, ln, c, rest, line, eststo_name)
         if c in UNSUPPORTED:
             self.log(ln, line, "warning", f"command '{c}' not supported by ek stata: run it in Stata or implement manually (see references/replication.md)")
             return
