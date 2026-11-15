@@ -358,6 +358,49 @@ def _drop_collinear(X, names, tol=1e-9):
     return X[:, keep], [names[j] for j in keep], dropped
 
 
+def _regress_collinear(X, names, constant=False, tol=1e-9):
+    """Regress's magnitude-pivoted sweep of (weighted) centered crossproducts.
+
+    ivreg2 explicitly requests an ordered invsym sweep, as implemented above.
+    Regress reorders for numerical stability: sweep the largest remaining squared
+    norm. At roundoff ties prefer the larger original norm, then input order.
+    Work on a scaled Gram matrix to test relative, rather than absolute,
+    collinearity. With a constant, center *before* scaling and pivoting; sweeping
+    a protected intercept in uncentered crossproducts can break numerical ties
+    differently. Keep this separate so dpd's ordered sweep is unchanged.
+    """
+    work = X
+    if constant:
+        intercept = X[:, -1]  # sqrt(weights), or ones without weights
+        work = X - np.outer(intercept, (intercept @ X) / (intercept @ intercept))
+    norms2 = np.sum(work * work, axis=0)
+    nonzero = norms2 > 1e-24
+    scaled = work / np.sqrt(np.where(nonzero, norms2, 1.0))
+    gram = scaled.T @ scaled
+    remaining = list(np.argsort(-norms2, kind="stable"))
+    kept = [len(names) - 1] if constant else []
+    if constant:
+        remaining.remove(kept[0])
+    # Crossproduct sums and successive Schur updates accumulate roundoff.
+    # Treat pivots within that error bound as ties, so array layout and BLAS
+    # summation order do not decide which of two dependent dummies survives.
+    tie_tol = min(tol, np.finfo(float).eps * max(64, X.shape[0] * len(names)))
+    while remaining:
+        eligible = [j for j in remaining if nonzero[j] and gram[j, j] >= tol]
+        if not eligible:
+            break
+        scores = np.array([gram[j, j] * norms2[j] for j in eligible])
+        largest = scores.max()
+        j = next(j for j, score in zip(eligible, scores)
+                 if score >= largest * (1 - tie_tol))
+        kept.append(j)
+        remaining.remove(j)
+        column = gram[:, j].copy()
+        gram -= np.outer(column, column) / gram[j, j]
+    keep = sorted(kept)
+    return X[:, keep], [names[j] for j in keep], [names[j] for j in range(len(names)) if j not in kept]
+
+
 def estimate(df, y, exog, endog=None, instruments=None, fe=None, vce="iid", cluster=None,
              weights=None, wtype="aweight", convention="reghdfe", drop_singletons=True,
              constant=True, small=None, estimator="2sls", fe_names=None, label=None, slopes=None,
@@ -447,7 +490,9 @@ def estimate(df, y, exog, endog=None, instruments=None, fe=None, vce="iid", clus
         # regressor and can produce an enormous coefficient and intercept.
         absorbed = np.sum(Xex_t ** 2, axis=0) <= 1e-9 * np.sum(Xex ** 2, axis=0)
         Xex_w[:, absorbed] = 0.0
-    if constant_col and Xex_w.shape[1] > 1:  # check _cons first so that a dummy (not the constant) is dropped
+    if convention == "reg" and not has_fe:
+        Xex_w, ex_names_k, dropped = _regress_collinear(Xex_w, ex_names, constant=constant_col)
+    elif constant_col and Xex_w.shape[1] > 1:  # check _cons first so that a dummy (not the constant) is dropped
         order = [len(ex_names) - 1] + list(range(len(ex_names) - 1))
         _, kept, dropped = _drop_collinear(Xex_w[:, order], [ex_names[i] for i in order])
         ex_names_k = [n for n in ex_names if n in kept]
@@ -632,11 +677,12 @@ def estimate(df, y, exog, endog=None, instruments=None, fe=None, vce="iid", clus
     # ---- fit statistics (unweighted-scale R2 like Stata with aweights uses weighted)
     wv = w if w is not None else np.ones(N)
     ybar = np.sum(wv * yv) / np.sum(wv)
-    tss = float(np.sum(wv * (yv - ybar) ** 2))
+    centered = constant or has_fe
+    tss = float(np.sum(wv * (yv - ybar if centered else yv) ** 2))
     tss_w = float(np.sum((yt_w) ** 2)) if has_fe else tss
     r2 = 1 - rss / tss if tss > 0 else np.nan
     r2_within = (1 - rss / tss_w) if has_fe and tss_w > 0 else None
-    adj_r2 = 1 - (1 - r2) * (Nd - 1) / df_r_full if df_r_full > 0 else np.nan
+    adj_r2 = 1 - (1 - r2) * (Nd - int(centered)) / df_r_full if df_r_full > 0 else np.nan
     rmse = np.sqrt(rss / (df_r_full if small else Nd))
 
     coefs = {}

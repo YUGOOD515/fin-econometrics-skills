@@ -532,12 +532,18 @@ class Session:
             return names
         if "#" in term:
             parts = term.split("#")
+            # Stata's coefficient stripe puts categorical factors before
+            # continuous factors, preserving the order within either group.
+            parts = [p for p in parts if not p.startswith("c.")] + [p for p in parts if p.startswith("c.")]
             pieces = []
             for p in parts:
                 if p.startswith("c."):
+                    # Even an interaction with no nonbase cells must mark out
+                    # missing continuous inputs before choosing factor bases.
+                    E.attrs.setdefault("_fv_sources", set()).add(p[2:])
                     pieces.append([(p, self.series(p[2:]).astype(float))])
                 else:
-                    pieces.append(self.factor_dummies(p if re.match(r"^i[b(\d]?", p) and "." in p else "i." + p))
+                    pieces.append(self.factor_dummies(p if re.match(r"^[ib][^.]*\.", p) else "i." + p, E))
             combos = [("", None)]
             for pc in pieces:
                 combos = [((a + "#" if a else "") + n, (s if v is None else v * s)) for a, v in combos for n, s in pc]
@@ -545,7 +551,7 @@ class Session:
                 E[n] = s.values
             return [n for n, _ in combos]
         if re.match(r"^i[^.]*\.", term) or re.match(r"^[ib]\d+\.", term):
-            pcs = self.factor_dummies(term)
+            pcs = self.factor_dummies(term, E)
             for n, s in pcs:
                 E[n] = s.values
             return [n for n, _ in pcs]
@@ -584,20 +590,25 @@ class Session:
             E[n] = pd.to_numeric(df[n], errors="coerce").values if _isstr(df[n]) else df[n].values
         return names
 
-    def factor_dummies(self, term):
+    def factor_dummies(self, term, E=None):
         m = re.match(r"^(i|ib\(?(\w+)\)?|b(\d+)|i(\d+))\.(.+)$", term)
         if not m:
             raise StataError(f"cannot parse factor variable {term}")
         base = m.group(2) or m.group(3)
         var = self.resolve_name(m.group(5))
         s = self.series(var)
-        lv = sorted(pd.unique(s.dropna())) if (not _isstr(s)) else sorted(set(s) - {""})
-        if base in (None,):
+        sample = None
+        if E is not None:
+            E.attrs.setdefault("_fv_sources", set()).add(var)
+            sample = E.attrs.get("_fv_sample")
+        observed = s if sample is None else s[sample]
+        lv = sorted(pd.unique(observed.dropna())) if (not _isstr(s)) else sorted(set(observed) - {""})
+        if base in (None, "first"):
             b = lv[0] if lv else None
         elif base == "last":
-            b = lv[-1]
+            b = lv[-1] if lv else None
         elif base == "freq":
-            b = s.value_counts().idxmax()
+            b = observed.value_counts().idxmax() if len(lv) else None
         elif base in ("n", "none"):
             b = None
         else:
@@ -1684,6 +1695,23 @@ class Session:
                     for col in cols:
                         E[col] = df[col].values
                     clcols.append(cols)
+                if E.attrs.get("_fv_sources"):
+                    # marksample/markout precede fvexpand in Stata: missing
+                    # outcomes, controls, lags, instruments and weights all
+                    # affect the default base, not just an if/in restriction.
+                    sample = msk & E.notna().all(axis=1)
+                    for col in E.attrs["_fv_sources"] | set(sum(fe + clcols, [])):
+                        source = self.series(col)
+                        sample &= source.notna()
+                        if _isstr(source):
+                            sample &= source != ""
+                    if weights:
+                        sample &= E[weights] > 0
+                    E.attrs["_fv_sample"] = sample
+                    exn = self.design(ex_t, E)
+                    enn = self.design(en_t, E)
+                    inn = self.design(in_t, E)
+                    msk = sample
                 small = None
                 if getopt(opts, "small") is not None:
                     small = True
