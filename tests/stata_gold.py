@@ -186,9 +186,25 @@ def make_golden(name: str, timeout: int = 3600) -> Path:
         target = target if target.suffix else target.with_suffix(".dta")
         if not (work / target.name).exists() and len(dtas) == 1:
             shutil.copy2(dtas[0], work / target.name)
+    # ek searches data folders by file name, so `use "复现材料/sub/数据.dta"` finds the copied file; give Stata
+    # the same view by stripping directories from data paths whose file name exists in the work dir
+    def _flatten(m):
+        p = m.group(2)
+        base = re.split(r"[\\/]", p)[-1]
+        cand = base if Path(base).suffix else base + ".dta"
+        return m.group(1) + (f'"{base}"' if (work / cand).exists() else m.group(0)[len(m.group(1)):])
+    text = re.sub(r"(\b(?:use|using)\s+)\"([^\"]*[\\/][^\"]*)\"", _flatten, text)
+    # `cd` would leave the work dir (data copies and the _ekgold/_ekwarn helpers live there); ek ignores it too
+    text = re.sub(r"^([ \t]*)cd\b.*$", r"\1* cd removed by the golden runner", text, flags=re.M)
+    # some packages assume the data is already in memory (no use/import at all); ek then loads the only .dta
+    if len(dtas) == 1 and not re.search(r"^\s*(?:(?:qui\w*|cap\w*)\s+)?(?:use|import|sysuse|webuse|insheet)\b",
+                                        text, flags=re.M):
+        preload = f'use "{dtas[0].name}", clear\n'   # added after instrumenting so line numbers stay put
+    else:
+        preload = ""
     (work / "_ekgold.ado").write_text(EKGOLD_ADO, encoding="utf-8")
     (work / "_ekwarn.ado").write_text(EKWARN_ADO, encoding="utf-8")
-    (work / "ekgold_run.do").write_text(instrument(text), encoding="utf-8")
+    (work / "ekgold_run.do").write_text(preload + instrument(text), encoding="utf-8")
     subprocess.run([exe, "/e", "do", "ekgold_run.do"], cwd=work, timeout=timeout, check=False)
     recs, warns = parse_tsv(work / "ekgold.tsv")
     log = (work / "ekgold_run.log").read_text(encoding="utf-8", errors="replace") if (work / "ekgold_run.log").exists() else ""
