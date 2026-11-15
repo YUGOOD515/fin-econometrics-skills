@@ -186,6 +186,51 @@ def fe_dof(fe_codes, fe_names, cluster_codes=None):
     return rows, df_a, df_a_full, df_a_iv
 
 
+def _reghdfe_dof(fe_codes, fe_names, cluster_codes=None, slopes=None, slope_names=None):
+    """Default reghdfe pairwise/cluster/continuous DoF (OLS only).
+
+    Return the table, effective VCE DoF (including its nested-intercept
+    adjustment), and fit-statistic DoF. Nested intercepts are excluded from
+    the pairwise graphs, but their full level counts enter adjusted R-squared.
+    See reghdfe's estimate_dof() and reghdfe_solve_ols().
+    """
+    codes = [_recode(c) for c in fe_codes]
+    labels = list(fe_names)
+    for (c, _, wi), name in zip(slopes or [], slope_names or []):
+        if wi:
+            codes.append(_recode(c)); labels.append(name.split("##c.")[0])
+    levels = [int(c.max()) + 1 for c in codes]
+    nested = [any(nested_in(c, cl) for cl in (cluster_codes or [])) for c in codes]
+    nested_dof = sum(L for L, n in zip(levels, nested) if n)
+    free = [j for j, n in enumerate(nested) if not n]
+    redundant = [L if n else 0 for L, n in zip(levels, nested)]
+    for pos, j in enumerate(free):
+        # A nested intercept also spans the common constant, so the first
+        # remaining intercept loses one level as well.
+        redundant[j] = int(pos > 0 or nested_dof > 0)
+        for i in free[:pos]:
+            a, b = codes[i], codes[j]
+            na, nb = levels[i], levels[j]
+            graph = coo_matrix((np.ones(len(a)), (a, b + na)), shape=(na + nb, na + nb))
+            redundant[j] = max(redundant[j], connected_components(graph, directed=False)[0])
+    rows = [{"fe": name, "categories": L, "redundant": int(r), "coefs": int(L - r),
+             "nested_in_cluster": n}
+            for name, L, r, n in zip(labels, levels, redundant, nested)]
+    for (c, x, wi), name in zip(slopes or [], slope_names or []):
+        c = _recode(c); L = int(c.max()) + 1
+        low = np.full(L, np.inf); high = np.full(L, -np.inf)
+        np.minimum.at(low, c, x); np.maximum.at(high, c, x)
+        # Slopes with an intercept are redundant when constant within a group;
+        # slope-only groups are redundant only when their slope variable is zero.
+        threshold = 1e-6 * max(float(np.std(x)), 1e-300)
+        zero = high - low <= threshold if wi else np.maximum(np.abs(low), np.abs(high)) <= threshold
+        r = int(zero.sum())
+        rows.append({"fe": name, "categories": L, "redundant": r, "coefs": L - r,
+                     "nested_in_cluster": False})
+    df_a = sum(row["coefs"] for row in rows)
+    return rows, df_a + int(nested_dof > 0), df_a + nested_dof
+
+
 # ----------------------------------------------------------------------------- vcov
 def _meat(S, clusters=None):
     """S: N x k scores. clusters: list of code arrays (multiway = inclusion-exclusion)."""
@@ -396,6 +441,12 @@ def estimate(df, y, exog, endog=None, instruments=None, fe=None, vce="iid", clus
     yt_w, Xex_w, Xen_w, Zx_w = yt * sw, Xex_t * sw[:, None], Xen_t * sw[:, None], Zx_t * sw[:, None]
 
     # collinearity
+    if has_fe and convention == "reghdfe" and not is_iv:
+        # reghdfe checks this *before* scaling the partialled-out columns.
+        # Otherwise roundoff from an absorbed variable becomes a unit-norm
+        # regressor and can produce an enormous coefficient and intercept.
+        absorbed = np.sum(Xex_t ** 2, axis=0) <= 1e-9 * np.sum(Xex ** 2, axis=0)
+        Xex_w[:, absorbed] = 0.0
     if constant_col and Xex_w.shape[1] > 1:  # check _cons first so that a dummy (not the constant) is dropped
         order = [len(ex_names) - 1] + list(range(len(ex_names) - 1))
         _, kept, dropped = _drop_collinear(Xex_w[:, order], [ex_names[i] for i in order])
@@ -497,13 +548,19 @@ def estimate(df, y, exog, endog=None, instruments=None, fe=None, vce="iid", clus
     # ---- absorbed dof
     fe_names = fe_names or ["#".join(f) for f in fe]
     if has_fe:
-        dof_rows, df_a_nested, df_a_full, df_a_iv = (
-            fe_dof(fe_codes, fe_names, cl_codes if vce == "cluster" else None) if fe_codes else ([], 0, 0, 0))
-        for (g, x, wi), (c, _, _) in zip(slopes, slope_specs):  # each group's slope (and intercept) is a coefficient
-            L = len(np.unique(c)); k = L * (2 if wi else 1)
-            dof_rows.append({"fe": "#".join(g) + ("##c." if wi else "#c.") + x, "categories": L, "redundant": 0,
-                             "coefs": k, "nested_in_cluster": False})
-            df_a_nested += k; df_a_full += k; df_a_iv += k
+        if convention == "reghdfe" and not is_iv:
+            slope_names = ["#".join(g) + ("##c." if wi else "#c.") + x for g, x, wi in slopes]
+            dof_rows, df_a_nested, df_a_full = _reghdfe_dof(
+                fe_codes, fe_names, cl_codes if vce == "cluster" else None, slope_specs, slope_names)
+            df_a_iv = df_a_nested  # unused by the ordinary reghdfe small-sample path
+        else:
+            dof_rows, df_a_nested, df_a_full, df_a_iv = (
+                fe_dof(fe_codes, fe_names, cl_codes if vce == "cluster" else None) if fe_codes else ([], 0, 0, 0))
+            for (g, x, wi), (c, _, _) in zip(slopes, slope_specs):  # each group's slope (and intercept) is a coefficient
+                L = len(np.unique(c)); k = L * (2 if wi else 1)
+                dof_rows.append({"fe": "#".join(g) + ("##c." if wi else "#c.") + x, "categories": L, "redundant": 0,
+                                 "coefs": k, "nested_in_cluster": False})
+                df_a_nested += k; df_a_full += k; df_a_iv += k
     else:
         dof_rows, df_a_nested, df_a_full = [], (1 if constant else 0), (1 if constant else 0)
         df_a_iv = 0
@@ -613,7 +670,9 @@ def estimate(df, y, exog, endog=None, instruments=None, fe=None, vce="iid", clus
         "dep": y, "N": (int(Nd) if Nd != N else N), "N_rows": N, "N_listwise": n_listwise, "singletons_dropped": n_singletons,
         "coefs": coefs, "names": names, "vcov": V.tolist(), "vce": vce,
         "cluster": ["#".join(c) for c in cluster] or None, "n_clusters": G_list,
-        "fe": fe_names, "absorbed_dof": dof_rows, "df_a": df_a, "df_r": df_r, "small": small,
+        "fe": fe_names, "absorbed_dof": dof_rows,
+        "df_a": (sum(row["coefs"] for row in dof_rows) if has_fe and convention == "reghdfe" and not is_iv else df_a),
+        "df_r": df_r, "small": small,
         "r2": r2, "adj_r2": adj_r2, "r2_within": r2_within, "rmse": rmse, "rss": rss,
         "F": F, "F_p": Fp, "omitted_collinear": dropped,
     }

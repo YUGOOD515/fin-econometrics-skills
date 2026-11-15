@@ -34,6 +34,14 @@ KNOWN = {
 }
 
 
+# (case, command, regex on the finding's item) -> reason. Matching differences are reported as "known".
+KNOWN_ITEMS = [
+    ("wang_shuxun", "tobit", r"\[(43|127|314)\.市_id\]",
+     "cities whose outcome is censored at 0 in every year: the city dummy has no finite MLE, so the "
+     "reported value is wherever the optimizer stops (Stata and ek both report a large negative number)"),
+]
+
+
 @dataclass
 class Finding:
     case: str
@@ -185,6 +193,9 @@ def compare(name: str, golden: dict, ek: list[dict]) -> tuple[list[Finding], lis
             r = _rel(float(ev), gv, gv)
             F(s, gv, ev, r, _level("stat", r))
     for f in out:
+        for case_, cmd_, rx, reason in KNOWN_ITEMS:
+            if case_ == name and f.cmd == cmd_ and re.search(rx, f.item) and (f.level == "fail" or f.conclusion):
+                f.level, f.conclusion, f.note = "known", False, reason
         why = KNOWN.get((name, f.line))
         if why and (f.level == "fail" or f.conclusion):
             f.level, f.conclusion, f.note = "known", False, why

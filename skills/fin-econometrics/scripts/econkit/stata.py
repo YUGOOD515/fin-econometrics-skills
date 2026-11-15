@@ -1728,12 +1728,21 @@ class Session:
         d = E[msk.values][cols + (["__cl"] if clcol else []) + ([weights] if weights else [])].apply(pd.to_numeric, errors="coerce").dropna()
         y = d[ycol].values
         X = d[exn].values.astype(float)
+        if c == "logit":
+            from . import mlx
+            y = (y != 0).astype(float)
+            keep = mlx._logit_sample(y, X, constant or np.any(np.all(X == 1, axis=0)))
+            d, y, X = d.loc[d.index[keep]], y[keep], X[keep]
         from .hdfe import _drop_collinear
-        X, names, dropped = _drop_collinear(X, exn)
+        if c == "logit" and constant:
+            _, names, dropped = _drop_collinear(X - X.mean(0), exn)
+            X = X[:, [exn.index(n) for n in names]]
+        else:
+            X, names, dropped = _drop_collinear(X, exn)
         if constant:
             X = np.column_stack([X, np.ones(len(d))]); names = names + ["_cons"]
         model = {"probit": sm.Probit, "dprobit": sm.Probit, "logit": sm.Logit, "poisson": sm.Poisson,
-                 "nbreg": sm.NegativeBinomial}[c](y, X)
+                 "nbreg": sm.NegativeBinomial}[c](y, X, **({"check_rank": False} if c == "logit" else {}))
         r = model.fit(disp=0, maxiter=200, method="newton" if c != "nbreg" else "bfgs")
         if c == "nbreg":
             r = model.fit(start_params=r.params, disp=0, maxiter=200, method="newton")
@@ -1767,7 +1776,9 @@ class Session:
         out = {"estimator": c, "dep": ycol, "N": N, "coefs": coefs, "names": allnames, "vce": vce,
                "cluster": [clcol] if clcol else None, "pseudo_r2": getattr(r, "prsquared", None), "ll": r.llf,
                "omitted_collinear": dropped, "vcov": V.tolist()}
-        if c in ("probit", "logit"):
+        if c == "logit":
+            out["margins_dydx"] = mlx._logit_margins(params, X, V, names)
+        elif c == "probit":
             try:
                 mfx = r.get_margeff(at="overall")
                 out["margins_dydx"] = {n: {"dydx": float(mfx.margeff[i]), "se": float(mfx.margeff_se[i])}
@@ -1811,8 +1822,13 @@ class Session:
         d = num.dropna()
         y = d[ycol].values.astype(float)
         from .hdfe import _drop_collinear
-        X, names, dropped = _drop_collinear(d[exn].values.astype(float), exn)
         cons = getopt(opts, "nocons:noconstant") is None and c not in ("ologit", "oprobit", "clogit", "xtlogit", "psmatch2")
+        X = d[exn].values.astype(float)
+        if c == "tobit" and cons:
+            _, names, dropped = _drop_collinear(X - X.mean(0), exn)
+            X = X[:, [exn.index(n) for n in names]]
+        else:
+            X, names, dropped = _drop_collinear(X, exn)
         if cons:
             X = np.column_stack([X, np.ones(len(d))]); names = names + ["_cons"]
         cl = d["__cl"].values if "__cl" in d else None
