@@ -21,6 +21,9 @@ Textbook pointers: Chen Q. (2023) *Econometrics and Stata Applications*, 2nd ed.
   1. **Dynamic misspecification first.** Serial correlation often means a missing lag of x or y. Try `--x x L.x` (and/or `L.y`), then re-run diagnose. If BG no longer rejects, this is usually the best model.
   2. Keep OLS with Newey-West HAC SE (`--cov hac`). The default lag rule is floor(4(T/100)^(2/9)); report results at 2 lag choices as a robustness check.
   3. FGLS for AR(1) errors: Prais-Winsten (`--model prais`, keeps the first observation) or Cochrane-Orcutt (`--model corc`). This is only valid with strictly exogenous regressors.
+- **Which SE to report**: if step 1 removed the serial correlation (BG no longer rejects), report the model with its
+  classic or robust SE and keep HAC as a check; in short samples (T < 50) HAC SEs can be *smaller* than classic ones,
+  so prefer the more conservative of the two. If serial correlation remains, HAC (or Prais-Winsten) is the main SE.
 - **Interpret**: with static regressors, OLS remains consistent and HAC fixes inference. With a lagged y plus serially correlated errors, OLS is inconsistent: fix the dynamics.
 - Ref: CQ ch.8; W ch.12.
 

@@ -690,6 +690,9 @@ def iv_diagnostics(y, Xen, Zx, W, e, b_en, vce, cl, N, small, df_a, endog, instr
     if K2 == 1:  # weak-IV-robust 95% confidence set by inverting the AR test over a grid
         try:
             out["AR_CI95"] = _ar_set(yp, Xp[:, 0], Zp, vce, cl, N, L, L2, G, float(b_en[0]))
+            out["AR_CI95"]["variable"] = endog[0]
+            out["AR_CI95"]["note_var"] = ("confidence set for the coefficient of the ENDOGENOUS regressor " + str(endog[0]) +
+                                          ", not for the exogenous controls")
         except Exception as ex:
             out["AR_CI95_error"] = str(ex)[:120]
     # overidentification

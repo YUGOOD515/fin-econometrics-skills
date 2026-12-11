@@ -49,30 +49,45 @@ def _sorted(df, time=None, entity=None):
     return df.sort_values(keys).reset_index(drop=True) if keys else df
 
 
+COMBO_RE = re.compile(r"^((?:[LDF]\d*)+)\.(.+)$")
+
+
+def _op_series(df, n, time, entity):
+    """Series for a column or an operator expression: L.x, L2.x, D.x, F.x and combinations
+    (Stata LD.x = L.D.x, D.L.x, L2D.x ...). Operators are applied right to left within each entity."""
+    if n in df.columns:
+        return df[n]
+    m = COMBO_RE.match(n)
+    if not m:
+        fail(f"unknown variable: {n}", available=list(df.columns))
+    ops = re.findall(r"([LDF])(\d*)", m.group(1))
+    rest = m.group(2)
+    if len(ops) > 1:  # LD.x -> L.(D.x)
+        op, k = ops[0]
+        inner = "".join(o + kk for o, kk in ops[1:]) + "." + rest
+        s = _op_series(df, inner, time, entity)
+    else:
+        op, k = ops[0]
+        s = _op_series(df, rest, time, entity)  # also handles D.L.x
+    if not time:
+        fail(f"operator {n} requires --time")
+    k = int(k or 1)
+    g = s.groupby(df[entity]) if entity else s
+    if op == "L":
+        return g.shift(k)
+    if op == "F":
+        return g.shift(-k)
+    return s - g.shift(k)
+
+
 def resolve(df, names, time=None, entity=None):
     """Return DataFrame with requested columns. Supports Stata-like operators
-    L.x / L2.x (lag), D.x (first difference), F.x (lead). Requires --time."""
+    L.x / L2.x (lag), D.x (first difference), F.x (lead) and combinations (LD.x, D.L.x). Requires --time."""
     out = {}
     for n in names:
-        m = LAG_RE.match(n)
-        if n in df.columns:
-            out[n] = df[n]
-        elif m:
-            op, k, base = m.group(1), int(m.group(2) or 1), m.group(3)
-            if base not in df.columns:
-                fail(f"unknown variable in {n}: {base}", available=list(df.columns))
-            if not time:
-                fail(f"operator {n} requires --time")
-            g = df.groupby(entity)[base] if entity else df[base]
-            if op == "L":
-                out[n] = g.shift(k)
-            elif op == "F":
-                out[n] = g.shift(-k)
-            else:
-                s = df[base]
-                out[n] = s - (g.shift(k))
-        else:
+        if n not in df.columns and not COMBO_RE.match(n):
             fail(f"unknown variable: {n}", available=list(df.columns))
+        out[n] = _op_series(df, n, time, entity)
     return pd.DataFrame(out, index=df.index)
 
 
@@ -105,6 +120,16 @@ def profile(df, max_cols=60):
             d = s.describe()
             info.update({k: float(d[k]) for k in ("mean", "std", "min", "50%", "max") if k in d})
             info["binary"] = bool(set(s.dropna().unique()) <= {0, 1})
+            nz = s.dropna()
+            n0 = int((nz == 0).sum())
+            if 0 < n0 <= max(3, 0.02 * len(nz)) and not info["binary"] and info["unique"] > 10 \
+                    and nz[nz != 0].min() > 0 and nz[nz != 0].quantile(0.01) > 0.2 * nz[nz != 0].median():
+                info["suspicious_zeros"] = n0
+                info["hint"] = f"{n0} zero(s) far below the other values: possibly a missing-value code; check and run a robustness check without them"
+            for code in (-9, -99, -999, 99, 999, 9999):
+                if info["unique"] > 10 and int((nz == code).sum()) >= 3 and (nz == code).mean() < 0.2 and \
+                        (code < 0 and nz[nz != code].min() >= 0 or code > 0 and nz[nz != code].max() < code / 2):
+                    info["hint"] = f"value {code} occurs {int((nz == code).sum())} times: possibly a missing-value code"
             if s.dropna().gt(0).all() and info["unique"] > 10:
                 sk = float(s.skew())
                 info["skew"] = sk

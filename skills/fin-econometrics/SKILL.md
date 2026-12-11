@@ -160,8 +160,9 @@ GMM (`xtabond`, `xtdpdsys`, `xtabond2`: AR(2), Hansen, instrument count), hetero
 ```
 `issues_detected` lists every issue a test or argument supports, including ones handled by the default
 (e.g. heteroskedasticity treated with robust SE). `key_effect` is required when the final model transforms the key regressor (centred, squared, logged, interacted,
-or a semi-log outcome): give the effect in the units of the question, under the regressor's original name, so it can be
-compared with the naive model. Name a variable you derive after the original (`lnq_c`, not `z1`) and record each
+or a semi-log outcome): give `value` as the marginal effect dY/dX in the ORIGINAL units of Y and X (log-Y model: multiply by mean Y;
+log-log: the elasticity × mean Y / mean X, or say "elasticity" in `measure` when the question asks for one), under
+the regressor's original name, so it can be compared with the naive model; put the %-version in `measure`/extra keys. Name a variable you derive after the original (`lnq_c`, not `z1`) and record each
 `--gen` in `run.sh`. Run scripts with `bash run.sh` (mounted folders may not allow `./run.sh`). Use
 `ek report --offline` when the user asked for a single self-contained file.
 
@@ -171,7 +172,7 @@ multicollinearity, influential_obs, endogeneity, weak_instruments, panel_effects
 ## Command reference
 `$EK <cmd> -h` shows every option. Common flags: `--data --y --x --time --entity --cov
 {nonrobust,robust,hc3,hac,cluster} --lags --cluster --label --query --freq`.
-Lag and difference operators (these need `--time`): `L.x`, `L2.x`, `D.x`, `F.x`.
+Lag and difference operators (these need `--time`): `L.x`, `L2.x`, `D.x`, `F.x` and combinations (`LD.x` = `D.L.x`).
 Models: `ols wls fgls prais corc 2sls liml gmm fe twfe re pooled logit probit`.
 `final_model.fit_file`, story `table.fits` and `ek compare --fits` also accept an `ek stata` estimate:
 `ek_out/stata/stata_estimates.json#m1` (stored name from `est store`/`eststo`, or id).

@@ -93,6 +93,13 @@ def _white(e2, Xv):
 
 
 def run(a, df):
+    import warnings
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")  # statsmodels re-enables SingularMatrixWarning (e.g. time trend as regressor)
+        return _run(a, df)
+
+
+def _run(a, df):
     ts = bool(a.time) and not a.entity
     panel = bool(a.time and a.entity)
     d, info = prepare(df, a.y, a.x, [a.cluster] if a.cluster else [], a.time, a.entity, a.query)

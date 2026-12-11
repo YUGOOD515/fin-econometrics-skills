@@ -35,12 +35,15 @@ coefficients into everyday units; say "about" and give ranges (the 95% CI); neve
         "xtitle": "...", "ytitle": "..."},
        {"type": "line", "data": "ts.csv", "x": "time", "y": ["consumption"], "y2": ["temp"],
         "labels": {"consumption": "消费", "temp": "气温"}},
-       {"type": "bar", "data": "...", "x": "...", "y": "..."},
+       {"type": "bar", "data": "...", "x": "...", "y": "...", "ci": ["lo", "hi"]},
        {"type": "hist", "data": "...", "x": "..."},
-       {"type": "coef", "fits": ["ek_out/fits/ols.json", "ek_out/fits/iv.json"], "vars": ["s"]},
+       {"type": "coef", "fits": ["ek_out/fits/ols.json", "ek_out/fits/iv.json"], "vars": ["s"],
+        "names": {"ek_out/fits/ols.json": "简单回归", "ek_out/fits/iv.json": "工具变量"}},
        {"type": "image", "path": "ek_out/plots/base_resid.png"}
      ]}
   ],
+  // "ci" on bar/line: two columns with the 95% CI -> error bars (bar) or a shaded band (line);
+  // "names" on coef: display name per fit path or fit label (otherwise the legend shows the fit's --label)
   "models": {"fits": ["ek_out/fits/..."], "keep": ["s", "iq"], "labels": {"s": "受教育年限"}, "caption": "..."},
   "diagnostics": "ek_out/diagnose_base.json",
   "method_notes": ["..."], "caveats": ["..."],
