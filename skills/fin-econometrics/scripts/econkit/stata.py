@@ -1874,7 +1874,7 @@ class Session:
             s = [f"KP rk LM={iv.get('kp_rk_LM', float('nan')):.4f} (p={iv.get('kp_rk_LM_p', float('nan')):.4f})",
                  f"KP rk Wald F={iv.get('kp_rk_Wald_F', float('nan')):.4f}",
                  f"CD Wald F={iv.get('cragg_donald_F') or float('nan'):.4f}",
-                 f"AR F={iv['AR_F']:.4f} (chi2 p={iv['AR_p']:.4f})"]
+                 f"AR F={iv['AR_F']:.4f} (F p={iv.get('AR_F_p', float('nan')):.4f}; chi2 p={iv['AR_p']:.4f})"]
             ov = iv.get("overid", {})
             if ov.get("test") not in (None, "none"):
                 s.append(f"{ov['test']}={ov['stat']:.4f} (p={ov['p']:.4f})")

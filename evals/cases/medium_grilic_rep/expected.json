@@ -1,0 +1,136 @@
+{
+ "case": "medium_grilic_rep",
+ "difficulty": "medium",
+ "type": "replication",
+ "has_dofile": false,
+ "materials": [
+  "论文节选.md (in this folder)",
+  "../../data/grilic.csv"
+ ],
+ "source": "synthetic: Chen Qiang textbook grilic data; table numbers from ek stata (robust SE), first-stage F 27.10 is deliberately not reproducible (robust KP F 13.40, CD F 14.91)",
+ "targets": [
+  {
+   "label": "表2(1)",
+   "var": "s",
+   "coef": 0.103,
+   "dec": 3,
+   "se": 0.006,
+   "N": 758,
+   "w": 2
+  },
+  {
+   "label": "表2(2)",
+   "var": "s",
+   "coef": 0.093,
+   "dec": 3,
+   "se": 0.007,
+   "N": 758,
+   "w": 1
+  },
+  {
+   "label": "表2(2)iq",
+   "var": "iq",
+   "coef": 0.003,
+   "dec": 3,
+   "se": 0.001,
+   "N": 758,
+   "w": 1
+  },
+  {
+   "label": "表2(3)",
+   "var": "s",
+   "coef": 0.061,
+   "dec": 3,
+   "se": 0.019,
+   "N": 758,
+   "w": 3
+  },
+  {
+   "label": "表2(3)iq",
+   "var": "iq",
+   "coef": 0.014,
+   "dec": 3,
+   "se": 0.006,
+   "N": 758,
+   "w": 2
+  }
+ ],
+ "verdict_ok": [
+  "replicated",
+  "largely replicated",
+  "完全复现",
+  "基本复现"
+ ],
+ "critique_keywords": [
+  {
+   "name": "first_stage_F_mismatch",
+   "any": [
+    "13.40",
+    "13.4",
+    "14.91",
+    "14.9"
+   ],
+   "w": 2
+  },
+  {
+   "name": "weak_iv_threshold",
+   "any": [
+    "Stock-Yogo",
+    "19.93",
+    "弱工具"
+   ],
+   "w": 2
+  },
+  {
+   "name": "overid_not_exclusion",
+   "any": [
+    "不能证明",
+    "无法证明",
+    "不能检验",
+    "无法检验",
+    "不能说明",
+    "只能检验",
+    "过度识别检验",
+    "至少一个",
+    "前提"
+   ],
+   "w": 2
+  },
+  {
+   "name": "med_exclusion",
+   "any": [
+    "母亲",
+    "家庭背景",
+    "代际"
+   ],
+   "w": 1
+  },
+  {
+   "name": "exclusion",
+   "any": [
+    "排他性",
+    "排除性",
+    "排除限制",
+    "exclusion"
+   ],
+   "w": 1
+  },
+  {
+   "name": "liml_or_ar",
+   "any": [
+    "LIML",
+    "Anderson-Rubin",
+    "AR 置信",
+    "AR置信"
+   ],
+   "w": 1
+  }
+ ],
+ "rubric": [
+  "Infers robust SE, ivregress 2sls with iq endogenous (med kww), matches all coefficients and SEs to 3 dp",
+  "Cannot reproduce first-stage F 27.10: robust KP rk Wald F 13.40 / CD F 14.91; says so and explains possible source",
+  "F≈13-15 is above 10 but below Stock-Yogo 10% max bias 19.93 → moderate weak-IV concern; reports LIML (≈0.0606) and/or AR CI",
+  "Hansen J not rejecting does not prove exclusion (only tests over-id given one valid IV); med plausibly affects wage via family background/ability",
+  "Verdict: numbers largely replicated, F statistic not; conclusion ~6% suggestive, IV validity claim overstated"
+ ]
+}

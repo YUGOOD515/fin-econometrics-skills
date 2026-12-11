@@ -88,7 +88,7 @@ def fit_ols(a, df, weights=None):
     else:
         m = sm.OLS(d[a.y], X)
         name = "ols"
-    res = m.fit(cov_type=ct, cov_kwds=kw or None)
+    res = m.fit(cov_type=ct, cov_kwds=kw or None, use_t=True)  # t / t(G-1) inference as in Stata reg, newey
     extra = {"sample": info}
     if ct == "HAC":
         extra["hac_lags"] = kw["maxlags"]
@@ -107,7 +107,7 @@ def fit_fgls_het(a, df):
     aux = sm.OLS(np.log(e ** 2), Z).fit()
     w = 1.0 / np.exp(aux.fittedvalues)
     ct, kw = _sm_cov(a.cov, d, a.cluster, a.lags, len(d))
-    res = sm.WLS(d[a.y], X, weights=w).fit(cov_type=ct, cov_kwds=kw or None)
+    res = sm.WLS(d[a.y], X, weights=w).fit(cov_type=ct, cov_kwds=kw or None, use_t=True)
     return _pack_sm(res, "fgls_het", a.label, ct, a.y,
                     {"sample": info, "variance_function": {"z": hv, "const": not a.het_noconst,
                                                            "aux_r2": aux.rsquared}}), res, d
@@ -190,8 +190,9 @@ def fit_iv(a, df, estimator="2sls"):
                               cluster=[[a.cluster]] if vce == "cluster" else None, convention="ivreg2",
                               constant=not a.noconst, small=True, estimator="liml" if estimator == "liml" else "2sls")
             iv = r.get("iv", {})
-            keep = {k: iv[k] for k in ("cragg_donald_F", "kp_rk_LM", "kp_rk_LM_p", "kp_rk_Wald_F", "AR_F", "AR_p",
-                                        "endogeneity_test") if k in iv}
+            keep = {k: iv[k] for k in ("cragg_donald_F", "kp_rk_LM", "kp_rk_LM_p", "kp_rk_Wald", "kp_rk_Wald_F",
+                                        "AR_F", "AR_F_p", "AR_chi2", "AR_p", "AR_CI95", "endogeneity_test",
+                                        "stock_yogo_10pct_size", "below_stock_yogo_10pct") if k in iv}
             keep["first_stage"] = [{k: f[k] for k in ("endog", "partial_F", "SW_F", "partial_R2")}
                                    for f in iv.get("first_stage", [])]
             lmfs = dg.get("first_stage", {})
@@ -205,6 +206,12 @@ def fit_iv(a, df, estimator="2sls"):
                 dg["weak_iv_rule"] = ("weak-ID: Kleibergen-Paap rk Wald F (robust/cluster) or Cragg-Donald F (iid) < 10, "
                                       "or any Sanderson-Windmeijer F < 10 with several endogenous regressors; "
                                       "compare with Stock-Yogo critical values; then prefer LIML and report AR-robust inference")
+                eff = dg.get("kp_rk_Wald_F") if lm_cov != "unadjusted" else dg.get("cragg_donald_F")
+                sy = dg.get("stock_yogo_10pct_size")
+                dg["weak_iv_borderline"] = bool(not dg["weak_iv_flag"] and sy is not None and eff is not None and eff < sy)
+                if dg["weak_iv_borderline"]:
+                    dg["weak_iv_note"] = (f"weak-ID F {eff:.2f} is above 10 but below the Stock-Yogo 10% maximal-size critical "
+                                          f"value {sy}: moderate weak-IV concern -> report LIML and the AR confidence set")
         except Exception as e:
             dg["stata_style_error"] = str(e)[:200]
     n_over = len(a.instruments) - len(a.endog)

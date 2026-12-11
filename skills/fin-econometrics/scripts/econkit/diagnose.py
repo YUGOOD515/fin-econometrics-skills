@@ -74,6 +74,24 @@ def _plots(res, d, a, out_dir, ts):
     return paths
 
 
+def _white(e2, Xv):
+    """White test: e^2 on levels, squares and cross products, dropping duplicate / collinear columns
+    (binary^2 = binary, dummies' products), so dummies do not produce a singular auxiliary regression."""
+    k = Xv.shape[1]
+    cols = [Xv[:, i] for i in range(k)] + [Xv[:, i] * Xv[:, j] for i in range(k) for j in range(i, k)]
+    Z = np.ones((len(e2), 1))
+    for c in cols:
+        cand = np.column_stack([Z, c])
+        if np.std(c) > 0 and np.linalg.matrix_rank(cand) > Z.shape[1]:
+            Z = cand
+    r = sm.OLS(e2, Z).fit()
+    df_ = Z.shape[1] - 1
+    lm = float(len(e2) * r.rsquared)
+    from scipy import stats as _st
+    return {"stat": lm, "df": df_, "p": float(_st.chi2.sf(lm, df_)),
+            "note": "White test (levels, squares, cross products; redundant columns dropped)"}
+
+
 def run(a, df):
     ts = bool(a.time) and not a.entity
     panel = bool(a.time and a.entity)
@@ -109,8 +127,7 @@ def run(a, df):
     T["bp_rhs"] = _lm_test(e2, d[a.x].values)
     T["bp_rhs"]["note"] = "BP/Koenker on all regressors (Stata: estat hettest, iid rhs)"
     try:
-        w = het_white(e, X)
-        T["white"] = {"stat": float(w[0]), "p": float(w[1]), "note": "White test with squares and cross products"}
+        T["white"] = _white(e2, d[a.x].astype(float).values)
     except Exception as ex:
         T["white"] = {"error": str(ex)}
     het = min(T["bp_rhs"]["p"], T.get("white", {}).get("p", 1)) < ALPHA
@@ -255,6 +272,10 @@ def run(a, df):
         if en.get("weak_iv_flag"):
             add("weak_instruments", "high", "first-stage F < 10", "use LIML and weak-IV robust inference; seek stronger instruments",
                 "fit --model liml ...", "decision-rules.md#endogeneity")
+        elif en.get("weak_iv_borderline"):
+            add("weak_instruments", "medium", en.get("weak_iv_note", "weak-ID F between 10 and the Stock-Yogo critical value"),
+                "report LIML next to 2SLS and the Anderson-Rubin confidence set (AR_CI95); do not call the instruments 'strong'",
+                "fit --model liml ...", "decision-rules.md#endogeneity")
     elif not (a.endog and a.instruments):
         rec.append({"issue": "endogeneity_check", "severity": "info",
                     "evidence": "OLS diagnostics cannot detect endogeneity",
@@ -264,7 +285,13 @@ def run(a, df):
         rec.append({"issue": "none", "severity": "info", "evidence": "no test rejects at 5%",
                     "action": "OLS with robust SE is adequate", "command": f"fit --model ols --cov robust {base}", "ref": ""})
 
-    ols = _pack_sm(res, "ols", a.label, "nonrobust", a.y, {"sample": info})
+    if a.cov and a.cov.lower() not in ("nonrobust", "classic", "ols"):
+        from .models import _sm_cov
+        ct, kw = _sm_cov(a.cov, d, a.cluster, a.lags, len(d))
+        res_c = sm.OLS(y, X).fit(cov_type=ct, cov_kwds=kw or None, use_t=True)
+        ols = _pack_sm(res_c, "ols", a.label, ct, a.y, {"sample": info, "note": "tests above use the classic OLS fit; saved baseline uses --cov"})
+    else:
+        ols = _pack_sm(res, "ols", a.label, "nonrobust", a.y, {"sample": info})
     plots = [] if a.no_plots else _plots(res, d, a, a.out_dir, ts)
     return {"ok": True, "label": a.label, "data_structure": "panel" if panel else "time_series" if ts else "cross_section",
             "baseline_ols": ols, "tests": T, "flags": flags, "recommendations": rec, "plots": plots}

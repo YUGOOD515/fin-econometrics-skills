@@ -50,7 +50,11 @@ Textbook pointers: Chen Q. (2023) *Econometrics and Stata Applications*, 2nd ed.
 ## endogeneity
 - **Sources to argue explicitly**: an omitted variable correlated with x (e.g. ability in a wage equation), simultaneity/reverse causality (price and quantity; policy and outcome), measurement error in x (attenuation bias), and sample selection.
 - **When an instrument Z is available**, it must be:
-  1. **Relevant**: first-stage F ≥ 10 (Staiger-Stock rule; `weak_iv_flag`). Report the partial R² as well.
+  1. **Relevant**: first-stage F ≥ 10 (Staiger-Stock rule; `weak_iv_flag`). Report the partial R² as well. Between 10 and the
+     Stock-Yogo 10% critical value (16.38 for 1 endog/1 IV, 19.93 for 1/2; `stock_yogo_10pct_size`) the engine sets
+     `weak_iv_borderline` and `diagnose` flags `weak_instruments` (medium): do not call the instruments strong; report LIML
+     and the Anderson-Rubin set (`AR_CI95`, which inverts the AR *F* test → compare with `AR_F_p`). Also report each
+     instrument alone: if one carries the first stage, the over-id test has little power against its exclusion.
   2. **Exogenous** (exclusion restriction): Z affects y only through x. This **cannot be tested** with exactly one instrument per endogenous variable. Argue it in words, and name the threat to it.
   3. **Over-identified** (more instruments than endogenous variables): Sargan / Wooldridge score test (H0: all instruments valid). A non-rejection is necessary, not sufficient.
 - **Estimators**: 2SLS (main), LIML (robust to weak instruments; should be close to 2SLS when instruments are strong), GMM (efficient under heteroskedasticity with over-id).

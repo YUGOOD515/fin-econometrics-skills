@@ -600,7 +600,8 @@ def _ar_set(yp, xp, Zp, vce, cl, N, L, L2, G, b_hat, level=0.95):
             iv.append([lo, hi]); i = j + 1
         else:
             i += 1
-    out = {"intervals": iv, "level": level}
+    out = {"intervals": iv, "level": level,
+           "basis": "inverts the AR F test (F critical value) -> consistent with AR_F_p, not with the chi2 AR_p"}
     if any(a is None or b is None for a, b in iv):
         out["note"] = "unbounded within the search grid -> instruments too weak for informative inference"
     return out

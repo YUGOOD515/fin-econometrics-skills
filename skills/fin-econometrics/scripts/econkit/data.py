@@ -127,11 +127,15 @@ def profile(df, max_cols=60):
             "time_candidates": time_c, "entity_candidates": id_c}
 
 
-SAFE = {"np": np, "log": np.log, "exp": np.exp, "sqrt": np.sqrt, "abs": np.abs}
+SAFE = {"np": np, "log": np.log, "exp": np.exp, "sqrt": np.sqrt, "abs": np.abs,
+        # sample statistics (NaN-aware), e.g. "lnq_c = lnq - median(lnq)", "z = (x - mean(x)) / std(x)"
+        "mean": lambda s: float(np.nanmean(s)), "median": lambda s: float(np.nanmedian(s)),
+        "std": lambda s: float(np.nanstd(s, ddof=1)), "min": lambda s: float(np.nanmin(s)),
+        "max": lambda s: float(np.nanmax(s)), "quantile": lambda s, q: float(np.nanquantile(s, q))}
 
 
 def transform(df, gens):
-    """gens: list of 'new = expression' using column names and log/exp/sqrt/abs/np."""
+    """gens: list of 'new = expression' using column names, log/exp/sqrt/abs/np and mean/median/std/min/max/quantile."""
     created = []
     for g in gens:
         if "=" not in g:
