@@ -403,8 +403,9 @@ def estimate(df, y, exog, endog=None, instruments=None, fe=None, vce="iid", clus
     if conv["dof_fe"] == "nested":
         df_a = df_a_nested if has_fe else (1 if constant else 0)
     elif conv["dof_fe"] == "xtreg":
-        # xtreg fe: absorbed group dof counted for iid/robust... cluster(id) treats them as nested (+1 for _cons)
-        df_a = (1 + (df_a_nested - 0)) if (vce == "cluster" and has_fe) else df_a_full
+        # xtreg fe: absorbed group dof counted for iid/robust; cluster(id) treats them as nested.
+        # df_a_nested already counts _cons when every FE is nested (v0.4 fix: was 1 + df_a_nested, K one too high)
+        df_a = df_a_nested if (vce == "cluster" and has_fe) else df_a_full
     else:
         df_a = df_a_full if has_fe else (1 if constant else 0)
     df_r = Nd - K_nocons - df_a
