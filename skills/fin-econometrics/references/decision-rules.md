@@ -33,7 +33,16 @@ Textbook pointers: Chen Q. (2023) *Econometrics and Stata Applications*, 2nd ed.
   - y and x both I(1), cointegrated → the levels regression is a long-run relation. Use HAC SE; an ECM captures short-run dynamics.
   - I(1), not cointegrated → spurious regression risk. Use differences (`D.y`, `D.x`) or growth rates.
   - T < 50 → the tests have low power (`possible_nonstationarity`). Do not over-react; add a differenced specification as a robustness check.
+- **Differenced models**: a variable written `D.x` (or `LD.x`) is tested as the differenced series, a pure lag `L.x` on its base series. Engle-Granger runs only when the tested y still has a unit root, so `D.y ~ D.x` with stationary differences reports no cointegration (that is correct, not a missing test).
+- **Stata syntax**: `ek stata --cmd "tsset t" --cmd "dfuller y, lags(2) [trend|drift|noconstant]"` gives Z(t) and the MacKinnon p-value (stored in `r(Zt)`, `r(p)`), gap-aware like `L.`.
 - Ref: CQ ch.13–14; W ch.18.
+
+## stability
+- **Detect**: in a time series with n ≥ 40, `diagnose` runs a sup-Wald (Quandt-Andrews) test for one unknown break in all coefficients, 15% trimming, HC1-robust Wald, p-value from the Andrews (1993) null distribution. Output `tests.structural_break`: `sup_wald`, `p`, `break_at`, `coef_pre`, `coef_post`.
+- **Decide**: p < 0.05 → flag `structural_break` (high). It is not flagged when `spurious_regression_risk` is flagged: a levels regression of I(1) series rejects stability for the wrong reason — fix the nonstationarity first, then re-test.
+- **Treat**: (1) a theory-backed event near `break_at` (policy change, crisis, index reconstitution): split the sample, or interact the regressors with a post-break dummy and report both regimes; (2) a known date to test → `ek stata ... --cmd "regress y x" --cmd "estat sbknown, break(DATE)"` (Chow-type Wald); unknown date → `estat sbsingle [, trim(15)]`; (3) say which regime the headline estimate describes. A single full-sample beta averages two regimes and fits neither.
+- **Pitfall**: the break test uses HC1, not HAC; with strong serial correlation treat a borderline p with caution. One break is assumed; several breaks need a sequential (Bai-Perron) approach.
+- Ref: Andrews (1993) Econometrica 61:821–856; Hansen (2001) JEP 15(4); W ch.13 (Chow).
 
 ## functional_form (specification)
 - **Detect**: Ramsey RESET p < 0.05. Also look for curvature in the residual plots.
@@ -73,7 +82,8 @@ Textbook pointers: Chen Q. (2023) *Econometrics and Stata Applications*, 2nd ed.
 
 ## panel
 - **Treat**: estimate pooled, FE (`--model fe`), RE (`--model re`), and two-way FE (`--model twfe`) when common shocks matter. The default SE is clustered by entity.
-- **Choose**: the FE poolability F (H0: no entity effects) and Hausman FE vs RE (H0: RE consistent). Rejection → FE. With clustered SE, the classic Hausman test is not valid; mention a Mundlak test as an alternative.
+- **Choose**: the FE poolability F (H0: no entity effects) and `ek hausman` (H0: RE consistent). Rejection → FE. `ek hausman` also reports a cluster-robust Mundlak (correlated random effects) test (`mundlak`): with clustered or heteroskedastic errors, quote Mundlak.
+- **Negative Hausman statistic** (or V_FE − V_RE not PSD): the classic test is not interpretable (`classic_interpretable: false`, `p: null`). Never read it as "RE not rejected". `decision` then comes from Mundlak; report the Mundlak statistic and p.
 - **Pitfalls**: FE cannot identify effects of time-invariant regressors. In two-way FE DiD with staggered timing, flag possible bias from heterogeneous effects.
 - Ref: CQ ch.12; W ch.13–14.
 

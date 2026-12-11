@@ -10,7 +10,7 @@ from statsmodels.stats.stattools import durbin_watson, jarque_bera
 from statsmodels.stats.outliers_influence import variance_inflation_factor
 from statsmodels.tsa.stattools import adfuller, kpss, coint
 from .common import ALPHA, ensure_dir
-from .data import prepare, LAG_RE
+from .data import prepare, LAG_RE, COMBO_RE
 from .models import _pack_sm, nw_lags
 
 
@@ -153,23 +153,42 @@ def _run(a, df):
         T["ljung_box"] = {"lags": qlag, "q": float(lb["lb_stat"].iloc[0]), "p": float(lb["lb_pvalue"].iloc[0])}
         T["acf_resid_lag1"] = float(pd.Series(e.values).autocorr(1))
         auto = min(v["p"] for v in T["breusch_godfrey"].values()) < ALPHA
-        # stationarity of levels
-        bases = []
-        for v in [a.y, *a.x]:
-            m = LAG_RE.match(v)
-            b = m.group(3) if m else v
-            if b not in bases:
-                bases.append(b)
+        # stationarity of the series that enter the regression: a pure lag L.x has the same order of
+        # integration as x (test x); a differenced series D.x / LD.x is tested as differenced (v0.4 fix)
         src = df.sort_values(a.time)
-        T["stationarity"] = {b: _stationarity(src[b]) for b in bases}
+        series = {}
+        for v in [a.y, *a.x]:
+            m = COMBO_RE.match(v)
+            if v in src.columns or not m:
+                b, s_ = v, (src[v] if v in src.columns else d[v])
+            elif "D" in m.group(1):
+                b, s_ = v, d[v]
+            else:
+                b, s_ = m.group(2), src[m.group(2)] if m.group(2) in src.columns else d[v]
+            if b not in series:
+                series[b] = s_.astype(float)
+        T["stationarity"] = {b: _stationarity(s_) for b, s_ in series.items()}
         nonst = [b for b, r in T["stationarity"].items() if r["verdict"] == "unit_root"]
-        if a.y in nonst or (LAG_RE.match(a.y) and LAG_RE.match(a.y).group(3) in nonst):
+        ym = COMBO_RE.match(a.y)
+        y_key = a.y if (a.y in series) else (ym.group(2) if ym else a.y)
+        if y_key in nonst:
             try:
                 c = coint(y, d[a.x].astype(float), trend="c")
                 T["engle_granger"] = {"stat": float(c[0]), "p": float(c[1]),
                                       "note": "H0: no cointegration among y and x"}
             except Exception as ex:
                 T["engle_granger"] = {"error": str(ex)}
+
+    if ts and n >= 40:  # parameter stability: sup-Wald with unknown break date (v0.4)
+        try:
+            from .breaks import sup_wald
+            o = d.sort_values(a.time) if a.time in d.columns else d
+            Xo = sm.add_constant(o[a.x].astype(float), has_constant="add")
+            labs = [str(v) for v in (o[a.time] if a.time in o.columns else o.index)]
+            T["structural_break"] = sup_wald(o[a.y].astype(float).values, Xo.values, labels=labs,
+                                             names=list(Xo.columns), robust=True)
+        except Exception as ex:
+            T["structural_break"] = {"error": str(ex)[:160]}
 
     if panel:  # Wooldridge (2002) test for AR(1) in panel errors + within-unit persistence
         try:
@@ -240,6 +259,19 @@ def _run(a, df):
                 add("possible_nonstationarity", "low", f"ADF/KPSS suggest unit root in {nonst}, but T={n} < 50 so tests have low power",
                     "do not over-react: keep levels model if theory says stationary, but add a differenced or detrended specification as a robustness check",
                     "fit ... --x D.var ...", "decision-rules.md#nonstationarity")
+    sb = T.get("structural_break", {})
+    if sb.get("p") is not None and sb["p"] < ALPHA and "spurious_regression_risk" in flags:
+        sb["note_flag"] = "not flagged: with unit roots and no cointegration the break test is not valid; re-test on the differenced model"
+    elif sb.get("p") is not None and sb["p"] < ALPHA:
+        pre = ", ".join(f"{k}={v:.3g}" for k, v in sb["coef_pre"].items())
+        post = ", ".join(f"{k}={v:.3g}" for k, v in sb["coef_post"].items())
+        add("structural_break", "high",
+            f"sup-Wald={sb['sup_wald']:.1f} (df={sb['df']}, p={sb['p']:.3g}), break at {sb['break_at']}; before: {pre}; after: {post}",
+            "coefficients are not stable: do not report a full-sample estimate as if it applied throughout. Estimate the "
+            "regimes separately (or interact with a post-break dummy) and use the latest regime for current use; check the "
+            "date against known events, test for a second break inside each regime, and treat a full-sample fit as an average",
+            f"fit {base} --query \"{a.time} >= <break>\"  |  ek stata: regress y x  then  estat sbsingle",
+            "decision-rules.md#stability")
     if T["reset"].get("p") is not None and T["reset"]["p"] < ALPHA:
         add("functional_form", "medium", f"RESET p={T['reset']['p']:.4g}",
             "try logs, squares or interactions guided by theory; re-run diagnose", "transform --gen ...", "decision-rules.md#specification")

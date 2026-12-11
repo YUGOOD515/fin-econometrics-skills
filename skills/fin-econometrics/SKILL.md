@@ -59,7 +59,8 @@ $EK diagnose --data FILE --y Y --x X1 X2 ... [--time T] [--entity ID] --label ba
 ```
 Read `flags` and `recommendations`, and look at the PNGs in `ek_out/plots/`. `--cov` sets the SE type of the
 saved baseline fit (the tests themselves use the classic OLS fit). Time series need
-`--time`; panels need `--time` and `--entity`. Gate: every flag is either treated (step 5) or
+`--time` (they also get unit-root tests on each series as written — `D.x` is tested differenced — and a
+sup-Wald structural-break test); panels need `--time` and `--entity`. Gate: every flag is either treated (step 5) or
 explicitly judged harmless, with a reason.
 
 ### 5. Treat issues — read `references/decision-rules.md`
@@ -70,9 +71,10 @@ Treat one issue at a time and re-check. The usual mapping:
 | heteroskedasticity | robust SE (HC1); FGLS/WLS as an efficiency comparison | `fit --model ols --cov robust`, `fit --model fgls --het-vars Z` |
 | autocorrelation | check dynamic misspecification first (lags), then Newey-West HAC or Prais-Winsten | `fit --model ols --cov hac`, `fit --model prais`, `--x L.x` |
 | spurious_regression_risk | difference or use growth rates; cointegration → levels + HAC / ECM | `--x D.x`, `--y D.y` |
+| structural_break | split sample or interact with a post-break dummy at a theory-backed date; report both regimes | `stata --cmd "estat sbknown, break(D)"` |
 | functional_form | logs, squares or interactions motivated by theory | `transform --gen` |
 | endogeneity | IV with relevance + exclusion argument, weak-IV and over-id tests | `fit --model 2sls/liml --endog E --instruments Z1 Z2` |
-| panel_structure | FE vs RE + Hausman, cluster by entity, consider two-way FE | `fit --model fe/re/twfe`, `hausman` |
+| panel_structure | FE vs RE + Hausman/Mundlak (negative Hausman → use Mundlak), cluster by entity, consider two-way FE | `fit --model fe/re/twfe`, `hausman` |
 | binary_outcome | logit/probit with marginal effects | `fit --model logit` |
 
 ### 6. Endogeneity reasoning (mandatory, even when no test flags it)
@@ -102,7 +104,8 @@ runs Stata commands in Python with Stata's own conventions (dof, small-sample sc
 dropping, KP/CD/AR weak-IV statistics), writing `ek_out/stata/stata_results.md` and
 `stata_estimates.json`. Prefer it whenever the user thinks in Stata terms or a paper's
 specification is written in Stata; it is also the quickest way to run FE panels with absorbed
-effects and post-estimation `test`/`lincom`/`nlcom`: use it for long-run effects (`lincom x + L.x`),
+effects and post-estimation `test`/`lincom`/`nlcom`, unit roots (`dfuller y, lags(2) trend`) and breaks after
+`regress` (`estat sbsingle`, `estat sbknown, break(#)`): use it for long-run effects (`lincom x + L.x`),
 elasticities at a point or returns to scale (`nlcom 1/_b[lnq]`) instead of computing them by hand; the
 estimates file carries `vcov` for delta-method curves. `ek stata` computes `vce(hc2/hc3)` as HC1 (it warns);
 for HC3 use `ek fit --cov hc3`, whose fit file also carries `vcov` (`names`, `matrix`). Unsupported commands produce a warning, never a
@@ -168,7 +171,7 @@ the regressor's original name, so it can be compared with the naive model; put t
 `ek report --offline` when the user asked for a single self-contained file.
 
 Canonical issue names: `heteroskedasticity, autocorrelation, nonstationarity, functional_form,
-multicollinearity, influential_obs, endogeneity, weak_instruments, panel_effects, binary_outcome`.
+multicollinearity, influential_obs, endogeneity, weak_instruments, panel_effects, binary_outcome, structural_break`.
 
 ## Command reference
 `$EK <cmd> -h` shows every option. Common flags: `--data --y --x --time --entity --cov

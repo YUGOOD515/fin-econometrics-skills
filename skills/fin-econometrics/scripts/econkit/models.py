@@ -294,6 +294,29 @@ def fit_panel(a, df, kind="fe"):
     return out, res, d
 
 
+def mundlak_test(d, y, xs):
+    """Mundlak/CRE test: pooled OLS of y on X and entity means of X, cluster-robust by entity;
+    Wald test that the means are jointly zero (rejecting => entity effects correlated with X => FE)."""
+    ent = d.index.get_level_values(0)
+    X = d[xs].astype(float)
+    tv = [c for c in xs if (X[c] - X[c].groupby(ent).transform("mean")).abs().max() > 1e-12]
+    if not tv:
+        return {"ok": False, "reason": "no time-varying regressors"}
+    M = X[tv].groupby(ent).transform("mean").add_prefix("mean_")
+    Z = sm.add_constant(pd.concat([X, M], axis=1))
+    res = sm.OLS(d[y].astype(float).values, Z.values).fit(cov_type="cluster", cov_kwds={"groups": pd.factorize(ent)[0]})
+    cols = list(Z.columns)
+    k = [cols.index(c) for c in M.columns]
+    R = np.zeros((len(k), len(cols)))
+    for i, j in enumerate(k):
+        R[i, j] = 1.0
+    w = res.wald_test(R, use_f=False, scalar=True)
+    stat = float(np.squeeze(w.statistic))
+    p = float(np.squeeze(w.pvalue))
+    return {"ok": True, "test": "mundlak_cre", "stat": stat, "df": len(k), "p": p, "vce": "cluster(entity)",
+            "means_of": tv, "decision": "use FE (entity effects correlated with X)" if p < ALPHA else "RE not rejected"}
+
+
 def hausman_fe_re(a, df):
     from linearmodels.panel import PanelOLS, RandomEffects
     d, info = _panel_frame(a, df)
@@ -304,10 +327,25 @@ def hausman_fe_re(a, df):
     b = fe.params[common] - re.params[common]
     V = fe.cov.loc[common, common] - re.cov.loc[common, common]
     stat = float(b.values @ np.linalg.pinv(V.values) @ b.values)
-    p = float(1 - stats.chi2.cdf(stat, len(common)))
-    return {"ok": True, "test": "hausman_fe_vs_re", "stat": stat, "df": len(common), "p": p,
-            "decision": "use FE (RE inconsistent)" if p < ALPHA else "RE not rejected (RE efficient); FE still consistent",
-            "note": "classic Hausman uses non-robust covariances; with clustering prefer Mundlak/auxiliary test"}
+    ev = np.linalg.eigvalsh((V.values + V.values.T) / 2)
+    psd = bool(ev.min() >= -1e-10 * max(abs(ev).max(), 1e-300))
+    classic_ok = stat >= 0 and psd
+    p = float(1 - stats.chi2.cdf(stat, len(common))) if classic_ok else None
+    mk = mundlak_test(d, a.y, a.x)
+    out = {"ok": True, "test": "hausman_fe_vs_re", "stat": stat, "df": len(common), "p": p,
+           "V_diff_psd": psd, "classic_interpretable": classic_ok, "mundlak": mk}
+    if classic_ok:
+        out["decision"] = "use FE (RE inconsistent)" if p < ALPHA else "RE not rejected (RE efficient); FE still consistent"
+        if mk.get("ok") and (mk["p"] < ALPHA) != (p < ALPHA):
+            out["warning"] = (f"classic Hausman and cluster-robust Mundlak disagree (Mundlak p={mk['p']:.4g}); "
+                              "with heteroskedastic/serially correlated errors report Mundlak")
+        out["note"] = "classic Hausman uses non-robust covariances; with clustering prefer the Mundlak result"
+    else:
+        why = "statistic is negative" if stat < 0 else "V_FE - V_RE is not positive semi-definite"
+        out["warning"] = (f"classic Hausman not interpretable: {why} (finite-sample/non-robust covariances). "
+                          "Do not read it as 'RE not rejected'; decision taken from the Mundlak test")
+        out["decision"] = mk.get("decision", "inconclusive - Mundlak test unavailable") if mk.get("ok") else "inconclusive - Mundlak test unavailable"
+    return out
 
 
 # ---------------- binary choice ----------------
