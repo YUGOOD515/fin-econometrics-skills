@@ -1443,6 +1443,10 @@ class Session:
             k = v[0].lower()
             if k.startswith("cl"):
                 return "cluster", v[1:]
+            if k in ("hc2", "hc3"):
+                self.warnings.append(f"{cmd}: vce({vce}) is computed as robust (HC1); for HC2/HC3 use `ek fit --cov hc3` "
+                                     "(its fit file carries vcov for linear combinations)")
+                return "robust", []
             if k.startswith("r") or k.startswith("hc") or k == "hetero":
                 return "robust", []
             if k in ("unadjusted", "ols", "un", "conventional", "oim", "opg"):

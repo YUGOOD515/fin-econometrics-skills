@@ -70,6 +70,12 @@ def _pack_sm(res, model, label, cov_label, dep, extra=None):
         out["stats"]["rmse"] = float(np.sqrt(res.mse_resid))
     except Exception:
         pass
+    try:  # covariance matrix for delta-method / linear combinations (small models only)
+        V = res.cov_params()
+        if hasattr(V, "values") and V.shape[0] <= 50:
+            out["vcov"] = {"names": [str(c) for c in V.columns], "matrix": np.asarray(V, dtype=float).round(12).tolist()}
+    except Exception:
+        pass
     if extra:
         out.update(extra)
     return out

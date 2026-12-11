@@ -104,7 +104,8 @@ dropping, KP/CD/AR weak-IV statistics), writing `ek_out/stata/stata_results.md` 
 specification is written in Stata; it is also the quickest way to run FE panels with absorbed
 effects and post-estimation `test`/`lincom`/`nlcom`: use it for long-run effects (`lincom x + L.x`),
 elasticities at a point or returns to scale (`nlcom 1/_b[lnq]`) instead of computing them by hand; the
-estimates file carries `vcov` for delta-method curves. Unsupported commands produce a warning, never a
+estimates file carries `vcov` for delta-method curves. `ek stata` computes `vce(hc2/hc3)` as HC1 (it warns);
+for HC3 use `ek fit --cov hc3`, whose fit file also carries `vcov` (`names`, `matrix`). Unsupported commands produce a warning, never a
 silent skip. `--cmd`-only runs go to `ek_out/stata/cmd/`; `--tag NAME` keeps variants apart.
 `ek check` reports which estimates file it used, adds N-mismatch hints (e.g. `keepsingletons`),
 flags "coefficients match but se/t differ" (SE convention) and gives a Chinese verdict (`verdict_cn`).
