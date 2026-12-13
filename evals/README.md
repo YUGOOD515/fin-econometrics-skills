@@ -19,3 +19,7 @@ do-file) — see `materials` in each `expected.json`. Paper packages are public 
 2. `python grade.py cases/<case> runs/<model>/<case>` — finds every `ek` estimate written in the
    run (`stata_estimates.json`, `fits/*.json`) and checks the paper's key coefficients (rounded as
    printed), t/SE and N; plus the report, verdict and critique keywords. The `rubric` is for a judge.
+
+## Synthetic replication case (v0.4)
+`medium_grilic_rep` runs without author packages: public data plus a short "paper excerpt"
+whose weak-instrument statistic is mislabeled. See `RESULTS-v0.4.md`.

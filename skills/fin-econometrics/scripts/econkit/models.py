@@ -70,6 +70,12 @@ def _pack_sm(res, model, label, cov_label, dep, extra=None):
         out["stats"]["rmse"] = float(np.sqrt(res.mse_resid))
     except Exception:
         pass
+    try:  # covariance matrix for delta-method / linear combinations (small models only)
+        V = res.cov_params()
+        if hasattr(V, "values") and V.shape[0] <= 50:
+            out["vcov"] = {"names": [str(c) for c in V.columns], "matrix": np.asarray(V, dtype=float).round(12).tolist()}
+    except Exception:
+        pass
     if extra:
         out.update(extra)
     return out
@@ -88,7 +94,7 @@ def fit_ols(a, df, weights=None):
     else:
         m = sm.OLS(d[a.y], X)
         name = "ols"
-    res = m.fit(cov_type=ct, cov_kwds=kw or None)
+    res = m.fit(cov_type=ct, cov_kwds=kw or None, use_t=True)  # t / t(G-1) inference as in Stata reg, newey
     extra = {"sample": info}
     if ct == "HAC":
         extra["hac_lags"] = kw["maxlags"]
@@ -107,7 +113,7 @@ def fit_fgls_het(a, df):
     aux = sm.OLS(np.log(e ** 2), Z).fit()
     w = 1.0 / np.exp(aux.fittedvalues)
     ct, kw = _sm_cov(a.cov, d, a.cluster, a.lags, len(d))
-    res = sm.WLS(d[a.y], X, weights=w).fit(cov_type=ct, cov_kwds=kw or None)
+    res = sm.WLS(d[a.y], X, weights=w).fit(cov_type=ct, cov_kwds=kw or None, use_t=True)
     return _pack_sm(res, "fgls_het", a.label, ct, a.y,
                     {"sample": info, "variance_function": {"z": hv, "const": not a.het_noconst,
                                                            "aux_r2": aux.rsquared}}), res, d
@@ -190,8 +196,9 @@ def fit_iv(a, df, estimator="2sls"):
                               cluster=[[a.cluster]] if vce == "cluster" else None, convention="ivreg2",
                               constant=not a.noconst, small=True, estimator="liml" if estimator == "liml" else "2sls")
             iv = r.get("iv", {})
-            keep = {k: iv[k] for k in ("cragg_donald_F", "kp_rk_LM", "kp_rk_LM_p", "kp_rk_Wald_F", "AR_F", "AR_p",
-                                        "endogeneity_test") if k in iv}
+            keep = {k: iv[k] for k in ("cragg_donald_F", "kp_rk_LM", "kp_rk_LM_p", "kp_rk_Wald", "kp_rk_Wald_F",
+                                        "AR_F", "AR_F_p", "AR_chi2", "AR_p", "AR_CI95", "endogeneity_test",
+                                        "stock_yogo_10pct_size", "below_stock_yogo_10pct") if k in iv}
             keep["first_stage"] = [{k: f[k] for k in ("endog", "partial_F", "SW_F", "partial_R2")}
                                    for f in iv.get("first_stage", [])]
             lmfs = dg.get("first_stage", {})
@@ -205,6 +212,12 @@ def fit_iv(a, df, estimator="2sls"):
                 dg["weak_iv_rule"] = ("weak-ID: Kleibergen-Paap rk Wald F (robust/cluster) or Cragg-Donald F (iid) < 10, "
                                       "or any Sanderson-Windmeijer F < 10 with several endogenous regressors; "
                                       "compare with Stock-Yogo critical values; then prefer LIML and report AR-robust inference")
+                eff = dg.get("kp_rk_Wald_F") if lm_cov != "unadjusted" else dg.get("cragg_donald_F")
+                sy = dg.get("stock_yogo_10pct_size")
+                dg["weak_iv_borderline"] = bool(not dg["weak_iv_flag"] and sy is not None and eff is not None and eff < sy)
+                if dg["weak_iv_borderline"]:
+                    dg["weak_iv_note"] = (f"weak-ID F {eff:.2f} is above 10 but below the Stock-Yogo 10% maximal-size critical "
+                                          f"value {sy}: moderate weak-IV concern -> report LIML and the AR confidence set")
         except Exception as e:
             dg["stata_style_error"] = str(e)[:200]
     n_over = len(a.instruments) - len(a.endog)
@@ -281,6 +294,29 @@ def fit_panel(a, df, kind="fe"):
     return out, res, d
 
 
+def mundlak_test(d, y, xs):
+    """Mundlak/CRE test: pooled OLS of y on X and entity means of X, cluster-robust by entity;
+    Wald test that the means are jointly zero (rejecting => entity effects correlated with X => FE)."""
+    ent = d.index.get_level_values(0)
+    X = d[xs].astype(float)
+    tv = [c for c in xs if (X[c] - X[c].groupby(ent).transform("mean")).abs().max() > 1e-12]
+    if not tv:
+        return {"ok": False, "reason": "no time-varying regressors"}
+    M = X[tv].groupby(ent).transform("mean").add_prefix("mean_")
+    Z = sm.add_constant(pd.concat([X, M], axis=1))
+    res = sm.OLS(d[y].astype(float).values, Z.values).fit(cov_type="cluster", cov_kwds={"groups": pd.factorize(ent)[0]})
+    cols = list(Z.columns)
+    k = [cols.index(c) for c in M.columns]
+    R = np.zeros((len(k), len(cols)))
+    for i, j in enumerate(k):
+        R[i, j] = 1.0
+    w = res.wald_test(R, use_f=False, scalar=True)
+    stat = float(np.squeeze(w.statistic))
+    p = float(np.squeeze(w.pvalue))
+    return {"ok": True, "test": "mundlak_cre", "stat": stat, "df": len(k), "p": p, "vce": "cluster(entity)",
+            "means_of": tv, "decision": "use FE (entity effects correlated with X)" if p < ALPHA else "RE not rejected"}
+
+
 def hausman_fe_re(a, df):
     from linearmodels.panel import PanelOLS, RandomEffects
     d, info = _panel_frame(a, df)
@@ -291,10 +327,25 @@ def hausman_fe_re(a, df):
     b = fe.params[common] - re.params[common]
     V = fe.cov.loc[common, common] - re.cov.loc[common, common]
     stat = float(b.values @ np.linalg.pinv(V.values) @ b.values)
-    p = float(1 - stats.chi2.cdf(stat, len(common)))
-    return {"ok": True, "test": "hausman_fe_vs_re", "stat": stat, "df": len(common), "p": p,
-            "decision": "use FE (RE inconsistent)" if p < ALPHA else "RE not rejected (RE efficient); FE still consistent",
-            "note": "classic Hausman uses non-robust covariances; with clustering prefer Mundlak/auxiliary test"}
+    ev = np.linalg.eigvalsh((V.values + V.values.T) / 2)
+    psd = bool(ev.min() >= -1e-10 * max(abs(ev).max(), 1e-300))
+    classic_ok = stat >= 0 and psd
+    p = float(1 - stats.chi2.cdf(stat, len(common))) if classic_ok else None
+    mk = mundlak_test(d, a.y, a.x)
+    out = {"ok": True, "test": "hausman_fe_vs_re", "stat": stat, "df": len(common), "p": p,
+           "V_diff_psd": psd, "classic_interpretable": classic_ok, "mundlak": mk}
+    if classic_ok:
+        out["decision"] = "use FE (RE inconsistent)" if p < ALPHA else "RE not rejected (RE efficient); FE still consistent"
+        if mk.get("ok") and (mk["p"] < ALPHA) != (p < ALPHA):
+            out["warning"] = (f"classic Hausman and cluster-robust Mundlak disagree (Mundlak p={mk['p']:.4g}); "
+                              "with heteroskedastic/serially correlated errors report Mundlak")
+        out["note"] = "classic Hausman uses non-robust covariances; with clustering prefer the Mundlak result"
+    else:
+        why = "statistic is negative" if stat < 0 else "V_FE - V_RE is not positive semi-definite"
+        out["warning"] = (f"classic Hausman not interpretable: {why} (finite-sample/non-robust covariances). "
+                          "Do not read it as 'RE not rejected'; decision taken from the Mundlak test")
+        out["decision"] = mk.get("decision", "inconclusive - Mundlak test unavailable") if mk.get("ok") else "inconclusive - Mundlak test unavailable"
+    return out
 
 
 # ---------------- binary choice ----------------

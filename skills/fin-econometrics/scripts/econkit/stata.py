@@ -978,7 +978,12 @@ class Session:
                 self.log(ln, line, "data", f"exported {pth}")
             return
         if c in ("estat",):
+            sub_ = (re.split(r"[\s,]+", rest.strip()) or [""])[0]
+            if sub_ in ("sbsingle", "sbknown"):
+                return self.c_sbtest(ln, sub_, rest, line)
             self.log(ln, line, "info", "estat: IV diagnostics are already reported with each IV estimate"); return
+        if c in ("dfuller",):
+            return self.c_dfuller(ln, rest, line)
         if c in ("reg", "regress", "areg", "reghdfe", "xtreg", "ivreghdfe", "ivreg2", "ivregress", "xtivreg",
                  "xtivreg2", "probit", "logit", "poisson", "nbreg", "ppmlhdfe", "sgmediation2", "sgmediation", "dprobit",
                  "ivreg") or c in EXTRA_EST:
@@ -1526,6 +1531,97 @@ class Session:
         L.setdefault("tests", []).append(_clean(out))
         self.descriptives.append({"line": ln, "cmd": line, "post_estimation": _clean(out), "est_id": L.get("id")})
 
+    # ------------------------------------------------------------------ time-series tests (v0.4)
+    def _ts_sorted(self, msk):
+        if not self.panel or not self.panel[1]:
+            raise StataError("time-series test needs tsset/xtset with a time variable")
+        if self.panel[0]:
+            raise StataError("time-series test on panel data: keep one unit (if id==...) and tsset the time variable")
+        t = self.panel[1]
+        return self.df.index[msk][np.argsort(self.df.loc[msk, t].astype(float).values, kind="stable")], t
+
+    def c_dfuller(self, ln, rest, line):
+        """dfuller var [if] [in] [, lags(#) trend noconstant drift regress] - augmented Dickey-Fuller."""
+        import statsmodels.api as sm
+        from statsmodels.tsa.adfvalues import mackinnonp, mackinnoncrit
+        p = split_command(rest)
+        v = p["body"].split()[0]
+        opts = p["opts"]
+        k = int(getopt(opts, "l:lags") or 0)
+        trend = getopt(opts, "t:trend") is not None
+        nocons = getopt(opts, "noc:noconstant") is not None
+        drift = getopt(opts, "d:drift") is not None
+        df = self.df
+        y = self.series(v).astype(float)
+        ly = self.shift(y, 1, df)
+        dy = y - ly
+        cols = {"L1": ly}
+        for j in range(1, k + 1):
+            cols[f"LD{j}"] = self.shift(dy, j, df)
+        Z = pd.DataFrame(cols)
+        if trend:
+            Z["_trend"] = df[self.panel[1]].astype(float) if self.panel and self.panel[1] else np.arange(len(df), dtype=float)
+        if not nocons:
+            Z["_cons"] = 1.0
+        msk = self.mask(p["cond"], p["inrange"]) & dy.notna() & Z.notna().all(axis=1)
+        res = sm.OLS(dy[msk].values, Z[msk].values).fit()
+        stat = float(res.tvalues[0]); n = int(msk.sum())
+        reg = "n" if nocons else ("ct" if trend else "c")
+        out = {"test": "augmented Dickey-Fuller", "var": v, "lags": k, "N": n, "Z_t": stat,
+               "regression": {"n": "no constant", "c": "constant", "ct": "constant + trend"}[reg]}
+        if drift:
+            out["p"] = float(stats.t.cdf(stat, n - Z.shape[1]))
+            out["note"] = "drift: one-sided t distribution, as Stata dfuller, drift"
+        else:
+            cv = mackinnoncrit(N=1, regression=reg, nobs=n)
+            out.update({"p_mackinnon": float(mackinnonp(stat, regression=reg, N=1)),
+                        "crit_1_5_10": [float(x) for x in cv],
+                        "note": "H0: unit root. MacKinnon (1994) p-value as Stata; Stata prints Fuller-table critical "
+                                "values, which can differ in the 2nd decimal"})
+        if getopt(opts, "reg:regress") is not None:
+            out["coefs"] = dict(zip(Z.columns, map(float, res.params)))
+        self.descriptives.append({"line": ln, "cmd": line, "dfuller": _clean(out)})
+        pv = out.get("p_mackinnon", out.get("p"))
+        self.log(ln, line, "display", f"dfuller {v}: Z(t)={stat:.3f}, p={pv:.4f}, N={n}")
+        self.scalars.update({"r(Zt)": stat, "r(p)": pv, "r(N)": n})
+
+    def c_sbtest(self, ln, sub_, rest, line):
+        """estat sbsingle [, trim(#)] / estat sbknown, break(#) after regress."""
+        from .breaks import sup_wald, chow
+        L = self.last
+        if not L or "_design" not in L or L.get("fe") or L.get("cmd") not in ("reg", "regress"):
+            raise StataError(f"estat {sub_}: run regress first (no absorbed FE)")
+        p = split_command(rest)
+        E = pd.DataFrame(index=self.df.index)
+        names = self.design(L["_design"], E)
+        names = [n_ for n_ in names if n_ in L["coefs"] and L["coefs"][n_].get("coef") is not None]
+        smp = (self.df["__esample"] == 1) if "__esample" in self.df else pd.Series(True, index=self.df.index)
+        idx, t = self._ts_sorted(smp)
+        X = E.loc[idx, names].astype(float)
+        if "_cons" in L["coefs"]:
+            X["_cons"] = 1.0
+        y = self.series(L["dep"]).loc[idx].astype(float).values
+        robust = str(L.get("vce", "")).lower() not in ("", "iid", "ols", "unadjusted", "none")
+        labs = list(self.df.loc[idx, t].values)
+        if sub_ == "sbsingle":
+            trim = float(getopt(p["opts"], "trim:trimming") or 15) / 100
+            out = sup_wald(y, X.values, labels=labs, names=list(X.columns), trim=trim, robust=robust)
+            msg = f"estat sbsingle: sup-Wald={out['sup_wald']:.2f} (df={out['df']}), p={out['p']:.4f}, break at {t}={out['break_at']:g}" if isinstance(out['break_at'], (int, float, np.integer, np.floating)) else f"estat sbsingle: sup-Wald={out['sup_wald']:.2f} (df={out['df']}), p={out['p']:.4f}, break at {t}={out['break_at']}"
+        else:
+            b = getopt(p["opts"], "br:break")
+            if b is None:
+                raise StataError("estat sbknown needs break(#)")
+            bv = float(str(b).strip().split()[0])
+            c = int(np.searchsorted(np.asarray(labs, float), bv))
+            out = chow(y, X.values, c, robust=robust)
+            out["break_at"] = labs[c] if c < len(labs) else None
+            msg = f"estat sbknown: Wald={out['chi2']:.2f}, F={out['F']:.2f}, p={out['p']:.4g}, break at {t}={bv:g}"
+        if robust:
+            out["vce_note"] = "Wald uses heteroskedasticity-robust (HC1) covariance; HAC/cluster VCE not applied"
+        L.setdefault("tests", []).append(_clean(out))
+        self.descriptives.append({"line": ln, "cmd": line, "post_estimation": _clean(out), "est_id": L.get("id")})
+        self.log(ln, line, "display", msg)
+
     # ------------------------------------------------------------------ estimation
     def parse_iv_body(self, body):
         """y exog (endog = inst) exog -> y, exog_toks, endog_toks, inst_toks"""
@@ -1547,7 +1643,8 @@ class Session:
             if k in ("hc2", "hc3"):
                 if cmd in ("reg", "regress"):
                     return k, []
-                self.warnings.append(f"{cmd}: vce({k}) is only implemented for regress; robust (HC1) used")
+                self.warnings.append(f"{cmd}: vce({k}) is only implemented for regress; robust (HC1) used. For HC2/HC3 "
+                                     "outside regress use `ek fit --cov hc3` (its fit file carries vcov)")
                 return "robust", []
             if k.startswith("r") or k.startswith("hc") or k == "hetero":
                 return "robust", []
@@ -2066,7 +2163,7 @@ class Session:
             s = [f"KP rk LM={iv.get('kp_rk_LM', float('nan')):.4f} (p={iv.get('kp_rk_LM_p', float('nan')):.4f})",
                  f"KP rk Wald F={iv.get('kp_rk_Wald_F', float('nan')):.4f}",
                  f"CD Wald F={iv.get('cragg_donald_F') or float('nan'):.4f}",
-                 f"AR F={iv['AR_F']:.4f} (chi2 p={iv['AR_p']:.4f})"]
+                 f"AR F={iv['AR_F']:.4f} (F p={iv.get('AR_F_p', float('nan')):.4f}; chi2 p={iv['AR_p']:.4f})"]
             ov = iv.get("overid", {})
             if ov.get("test") not in (None, "none"):
                 s.append(f"{ov['test']}={ov['stat']:.4f} (p={ov['p']:.4f})")

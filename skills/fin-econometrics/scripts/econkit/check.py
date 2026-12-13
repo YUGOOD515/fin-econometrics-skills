@@ -6,8 +6,8 @@ targets.json:
    {"label": "Table 1 (1)", "match": {"id": 1} | {"stored": "m1"} | {"line": 13} | {"dep": "y", "contains": "absorb(id"},
     "coefs": {"AI": {"coef": "0.0392***", "t": "4.6000"}, "Size": {"coef": "0.2556***", "se": "0.0238"}},
     "N": 10563, "stats": {"kp_rk_Wald_F": "25.9028", "r2": "0.80"}}]}
-Stats keys: N r2 adj_r2 r2_within pseudo_r2 kp_rk_LM (= Anderson LM under iid) anderson_LM kp_rk_Wald_F cd_F
-AR_F hansen_J hansen_p sargan first_stage_F SW_F (first endogenous regressor); any other key = top-level field.
+Stats keys: N r2 adj_r2 r2_within pseudo_r2 kp_rk_LM (= Anderson LM under iid) anderson_LM kp_rk_Wald_F kp_rk_Wald (chi2) cd_F
+AR_F AR_chi2 AR_p AR_F_p hansen_J hansen_p sargan first_stage_F SW_F (first endogenous regressor); any other key = top-level field.
 Strings keep the paper's rounding: '0.0392***' -> value 0.0392, 4 decimals, stars '***'.
 Per-coefficient fields: coef, se, t (z for large-sample estimators). r2 is the overall R2 Stata prints for
 reg/areg/reghdfe (reghdfe "R-squared"); use r2_within for xtreg fe "within" / reghdfe "Within R-sq.".
@@ -24,7 +24,35 @@ STAT_KEYS = {"kp_rk_LM": ("iv", "kp_rk_LM"), "kp_rk_Wald_F": ("iv", "kp_rk_Wald_
              "anderson_LM": ("iv", "kp_rk_LM"), "underid_LM": ("iv", "kp_rk_LM"), "first_stage_F": ("iv", "first_stage", 0, "partial_F"),
              "SW_F": ("iv", "first_stage", 0, "SW_F"), "hansen_p": ("iv", "overid", "p"), "sargan": ("iv", "overid", "stat"),
              "r2": ("r2",), "adj_r2": ("adj_r2",), "r2_a": ("adj_r2",), "r2_within": ("r2_within",), "N": ("N",),
-             "pseudo_r2": ("pseudo_r2",)}
+             "pseudo_r2": ("pseudo_r2",), "kp_rk_Wald": ("iv", "kp_rk_Wald"), "AR_chi2": ("iv", "AR_chi2"),
+             "AR_p": ("iv", "AR_p"), "AR_F_p": ("iv", "AR_F_p"), "kp_rk_LM_p": ("iv", "kp_rk_LM_p")}
+
+WEAKID_KEYS = {"kp_rk_Wald_F", "cd_F", "cragg_donald_F", "first_stage_F", "SW_F", "kp_rk_Wald", "AR_F", "AR_chi2",
+               "kp_rk_LM", "anderson_LM", "underid_LM"}
+
+
+def weakid_hint(r, paper, dec):
+    """A paper's weak-ID number that does not match: look for it among the other IV statistics of the same
+    estimation, also multiplied / divided by the number of excluded instruments (chi2 = F x L2 mix-ups)."""
+    iv = r.get("iv") or {}
+    L2 = iv.get("n_excluded_instruments") or 1
+    cand = {k: v for k, v in iv.items() if isinstance(v, (int, float)) and not isinstance(v, bool)}
+    for i, f in enumerate(iv.get("first_stage") or []):
+        for k in ("partial_F", "SW_F"):
+            if isinstance(f.get(k), (int, float)):
+                cand[f"first_stage[{i}].{k}"] = f[k]
+    hits = []
+    for k, v in cand.items():
+        for mult, lab in ((1, ""), (L2, f" x {L2}"), (1 / L2, f" / {L2}")):
+            if L2 == 1 and mult != 1:
+                continue
+            st, _ = compare(v * mult, paper, dec, 0.002)
+            if st in ("exact", "close"):
+                hits.append(f"{k}{lab} = {v * mult:.4g}")
+    if hits:
+        return ("paper's number matches " + "; ".join(hits[:3]) +
+                " -> the paper may report another statistic under this label (e.g. a chi2 Wald = F x #instruments)")
+    return "no IV statistic of this estimation matches; try `--vce-scan` (iid vs robust vs cluster) for the weak-ID convention"
 
 
 def parse_num(v):
@@ -191,7 +219,10 @@ def run(estimates_path, targets_path, levels=(0.1, 0.05, 0.01)):
             mine = _get(r, path)
             pv, pdec, _ = parse_num(v)
             st, _ = compare(mine, pv, pdec, rel)
-            rows.append({"target": lab, "item": k, "paper": v, "mine": mine, "status": st}); summary[st] += 1
+            row = {"target": lab, "item": k, "paper": v, "mine": mine, "status": st}
+            if st == "differs" and k in WEAKID_KEYS and pv is not None:
+                row["hint"] = weakid_hint(r, pv, pdec)
+            rows.append(row); summary[st] += 1
     n = sum(summary.values())
     ok = summary["exact"] + summary["close"]
     verdict = ("replicated" if n and summary["differs"] == 0 and summary["missing"] == 0 else
@@ -208,7 +239,7 @@ def run(estimates_path, targets_path, levels=(0.1, 0.05, 0.01)):
         lines += ["", "**SE convention differs** (coefficients match, se/t do not): " + "; ".join(se_conv[:20]),
                   "Try one change at a time with `ek stata --tag`: cluster level, robust vs iid, `small`, areg vs reghdfe dof."]
     if any(r.get("hint") for r in rows):
-        lines += ["", "N hints:"] + [f"- {r['target']}: {r['hint']}" for r in rows if r.get("hint")]
+        lines += ["", "Hints:"] + [f"- {r['target']} {r['item']}: {r['hint']}" for r in rows if r.get("hint")]
     lines += ["", "Note: the verdict is about numbers only. State separately whether the SE convention matches the "
               "table notes and whether the conclusions hold."]
     return _clean({"ok": True, "verdict": verdict, "verdict_cn": VERDICT_CN[verdict], "se_convention_mismatch": se_conv, "counts": summary, "sign_significance": sign_sig, "rows": rows}), "\n".join(lines)

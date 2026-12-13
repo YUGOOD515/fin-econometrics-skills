@@ -45,10 +45,14 @@ a target may carry its own `"estimates"`. stdout shows only problem rows; every 
 | Kleibergen-Paap rk Wald F | `kp_rk_Wald_F` |
 | Hansen J / Sargan (iid) statistic, p | `hansen_J` (alias `sargan`), `hansen_p` |
 | first-stage F / Sanderson-Windmeijer F (1st endog) | `first_stage_F`, `SW_F` |
-| Anderson-Rubin Wald F | `AR_F` |
+| Anderson-Rubin Wald F / chi2 / p | `AR_F`, `AR_chi2`, `AR_F_p`, `AR_p` |
+| Kleibergen-Paap rk Wald **chi2** (some papers print it as "F") | `kp_rk_Wald` |
 | R² / adj. R² / within R² / pseudo R² | `r2`, `adj_r2`, `r2_within`, `pseudo_r2` |
 First-stage tables often print the **adjusted** R² of `reghdfe` → use `adj_r2`. Stats: `N r2 adj_r2 r2_within pseudo_r2
-kp_rk_LM kp_rk_Wald_F cd_F AR_F hansen_J`. Start with the baseline table, the main IV table and
+kp_rk_LM kp_rk_Wald_F kp_rk_Wald cd_F AR_F hansen_J`. When a weak-ID number does not match, `ek check` searches the
+other IV statistics of the same estimation (also × / ÷ the number of instruments) and says which one the paper printed:
+papers often label the KP rk Wald chi2 (= F × #instruments) or an iid statistic as "first-stage F". Report such a
+mislabel as a deviation, then judge instrument strength with the correct F. Start with the baseline table, the main IV table and
 one robustness table; add more only if time allows.
 
 ## 3. Run

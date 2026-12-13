@@ -90,10 +90,21 @@ def chart(spec, base):
         df = _data(spec, base)
         if spec.get("sort", True) and t != "bar":
             df = df.sort_values(spec["x"])
-        for i, c in enumerate(spec["y"] if isinstance(spec["y"], list) else [spec["y"]]):
+        ys = spec["y"] if isinstance(spec["y"], list) else [spec["y"]]
+        for i, c in enumerate(ys):
             tr.append({"type": "bar" if t == "bar" else "scatter", "mode": "lines+markers" if t == "line" else None,
                        "fill": "tozeroy" if t == "area" else None, "x": _col(df, spec["x"]), "y": _col(df, c),
                        "name": spec.get("labels", {}).get(c, c), "marker": {"size": 5}})
+            if spec.get("ci") and i == 0:  # "ci": ["lo_col", "hi_col"] -> error bars (bar) or a shaded band (line)
+                lo, hi = (df[spec["ci"][0]].astype(float), df[spec["ci"][1]].astype(float))
+                yv = df[c].astype(float)
+                if t == "bar":
+                    tr[-1]["error_y"] = {"type": "data", "symmetric": False, "array": (hi - yv).tolist(), "arrayminus": (yv - lo).tolist()}
+                else:
+                    xx = _col(df, spec["x"])
+                    tr.append({"type": "scatter", "mode": "lines", "x": xx + xx[::-1], "y": hi.tolist() + lo.tolist()[::-1],
+                               "fill": "toself", "line": {"width": 0}, "opacity": .25, "hoverinfo": "skip",
+                               "name": spec.get("ci_name", TXT["ci"])})
         for c in spec.get("y2", []):
             tr.append({"type": "scatter", "mode": "lines+markers", "x": _col(df, spec["x"]), "y": _col(df, c),
                        "name": spec.get("labels", {}).get(c, c), "yaxis": "y2", "line": {"dash": "dot"}})
@@ -117,7 +128,9 @@ def chart(spec, base):
             rows = [r for r in f["coefs"] if r["name"] in vars_]
             if not r_ok(rows):
                 continue
-            tr.append({"type": "scatter", "mode": "markers", "name": f.get("label") or f["model"],
+            nm = spec.get("names", {})
+            disp = nm.get(fp) or nm.get(f.get("label")) or (spec["fit_names"][i] if i < len(spec.get("fit_names", [])) else None)
+            tr.append({"type": "scatter", "mode": "markers", "name": disp or f.get("label") or f["model"],
                        "y": [spec.get("labels", {}).get(r["name"], r["name"]) for r in rows], "x": [r["coef"] for r in rows],
                        "error_x": {"type": "data", "symmetric": False,
                                    "array": [r["ci_high"] - r["coef"] for r in rows],

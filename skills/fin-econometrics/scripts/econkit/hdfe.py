@@ -615,8 +615,9 @@ def estimate(df, y, exog, endog=None, instruments=None, fe=None, vce="iid", clus
     if conv["dof_fe"] == "nested":
         df_a = df_a_nested if has_fe else (1 if constant else 0)
     elif conv["dof_fe"] == "xtreg":
-        # xtreg fe: absorbed group dof counted for iid/robust... cluster(id) treats them as nested (+1 for _cons)
-        df_a = (1 + (df_a_nested - 0)) if (vce == "cluster" and has_fe) else df_a_full
+        # xtreg fe: absorbed group dof counted for iid/robust; cluster(id) treats them as nested.
+        # df_a_nested already counts _cons when every FE is nested (v0.4 fix: was 1 + df_a_nested, K one too high)
+        df_a = df_a_nested if (vce == "cluster" and has_fe) else df_a_full
     else:
         df_a = df_a_full if has_fe else (1 if constant else 0)
     df_r = Nd - K_nocons - df_a
@@ -837,7 +838,8 @@ def _ar_set(yp, xp, Zp, vce, cl, N, L, L2, G, b_hat, level=0.95):
             iv.append([lo, hi]); i = j + 1
         else:
             i += 1
-    out = {"intervals": iv, "level": level}
+    out = {"intervals": iv, "level": level,
+           "basis": "inverts the AR F test (F critical value) -> consistent with AR_F_p, not with the chi2 AR_p"}
     if any(a is None or b is None for a, b in iv):
         out["note"] = "unbounded within the search grid -> instruments too weak for informative inference"
     return out
@@ -926,6 +928,9 @@ def iv_diagnostics(y, Xen, Zx, W, e, b_en, vce, cl, N, small, df_a, endog, instr
     if K2 == 1:  # weak-IV-robust 95% confidence set by inverting the AR test over a grid
         try:
             out["AR_CI95"] = _ar_set(yp, Xp[:, 0], Zp, vce, cl, N, L, L2, G, float(b_en[0]))
+            out["AR_CI95"]["variable"] = endog[0]
+            out["AR_CI95"]["note_var"] = ("confidence set for the coefficient of the ENDOGENOUS regressor " + str(endog[0]) +
+                                          ", not for the exogenous controls")
         except Exception as ex:
             out["AR_CI95_error"] = str(ex)[:120]
     # overidentification

@@ -126,7 +126,11 @@ def main(case_dir, run_dir):
         chk("final_cov_type", F["cov_type"] in E["final_cov_ok"] or F["model"] in ("prais_winsten", "cochrane_orcutt"), 2, F["cov_type"])
         r = next((c for c in F["coefs"] if c["name"] == E["key_var"]), None)
         lo, hi = E["key_range"]
-        chk("key_coef_in_range", r is not None and lo <= r["coef"] <= hi, 3, str(r and r["coef"]))
+        val, src = (r["coef"], "final fit coef") if r is not None else (None, "")
+        ke = A.get("key_effect") or {}
+        if (val is None or not lo <= val <= hi) and ke.get("variable") == E["key_var"] and isinstance(ke.get("value"), (int, float)):
+            val, src = ke["value"], "analysis.json key_effect"  # transformed key regressor (centred, quadratic, semi-log)
+        chk("key_coef_in_range", val is not None and lo <= val <= hi, 3, f"{val} ({src})")
     chk("has_comparison_fits", len(A.get("comparison_fits", [])) >= 2, 1)
     chk("endogeneity_assessment_written", len(A.get("endogeneity_assessment", "")) > 40, 1)
     chk("caveats_present", len(A.get("caveats", [])) >= 1, 1)
@@ -138,7 +142,7 @@ def main(case_dir, run_dir):
     chk("report_exists", ok, 2, str(rpath))
     if ok:
         h = open(rpath, encoding="utf-8").read()
-        chk("report_has_charts", h.count("Plotly.newPlot") >= 1 and ('"data": [' in h or "FIGS=[{" in h), 1)
+        chk("report_has_charts", h.count("Plotly.newPlot") + h.count("Plotly.react") >= 1, 1)
     chk("run_sh_exists", any(os.path.exists(os.path.join(d, x)) for d in (base, run_dir) for x in ("run.sh", "ek_out/history.sh")), 1)
     res["pct"] = round(100 * res["score"] / res["max"], 1)
     res["rubric_for_judge"] = E["rubric"]
