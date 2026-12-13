@@ -7,3 +7,4 @@ analysis/
 .venv/
 .pytest_cache/
 tests/_work/
+tests/*.log
